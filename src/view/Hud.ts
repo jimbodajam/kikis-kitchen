@@ -19,6 +19,7 @@ export class Hud {
   private readonly chain: Phaser.GameObjects.Text;
   private readonly pauseLabel: Phaser.GameObjects.Text;
   private readonly clearLabel: Phaser.GameObjects.Text;
+  private readonly hintsLabel: Phaser.GameObjects.Text;
   private readonly pausedBanner: Phaser.GameObjects.Text;
   private lastChain = 0;
 
@@ -36,6 +37,8 @@ export class Hud {
     this.pauseLabel = t(HUD_BUTTONS.pause.x, HUD_BUTTONS.pause.y, 24, S.white);
     this.clearLabel = t(HUD_BUTTONS.clearQueue.x, HUD_BUTTONS.clearQueue.y, 20, S.white);
     this.clearLabel.setText('Clear queue');
+    t(HUD_BUTTONS.help.x, HUD_BUTTONS.help.y, 28, S.white).setText('?');
+    this.hintsLabel = t(HUD_BUTTONS.hints.x, HUD_BUTTONS.hints.y, 20, S.white);
     this.pausedBanner = scene.add
       .text(640, 360, 'Paused\ntap ▶ to resume', {
         ...textStyle(44, S.title),
@@ -57,16 +60,16 @@ export class Hud {
     return { x: this.tips.x, y: this.tips.y };
   }
 
-  update(state: GameState, paused: boolean): void {
+  update(state: GameState, paused: boolean, hintsOn: boolean): void {
     const g = this.g;
     g.clear();
     const b = state.balance;
 
     // Bar.
     g.fillStyle(C.hud, 0.12);
-    g.fillRoundedRect(12, 6, 1170, 52, 18);
+    g.fillRoundedRect(12, 6, 958, 52, 18);
     g.fillStyle(C.white, 0.92);
-    g.fillRoundedRect(12, 4, 1170, 50, 18);
+    g.fillRoundedRect(12, 4, 958, 50, 18);
 
     // Time, with a little clock ring.
     const remaining = b.shiftLengthMs - state.timeMs;
@@ -77,7 +80,16 @@ export class Hud {
     g.beginPath();
     g.arc(44, 29, 15, -Math.PI / 2, -Math.PI / 2 + frac * Math.PI * 2, false);
     g.strokePath();
-    this.time.setText(fmtTime(remaining)).setColor(remaining < 30_000 ? S.danger : S.ink);
+    if (state.phase === 'closing') {
+      // Overtime: the door is shut and the clock has done its job.
+      this.time.setText('Closing').setColor(S.chain).setFontSize(24).setX(118);
+    } else {
+      this.time
+        .setText(fmtTime(remaining))
+        .setColor(remaining < 30_000 ? S.danger : S.ink)
+        .setFontSize(28)
+        .setX(110);
+    }
 
     // Tips vs goal progress bar.
     const goalFrac = Math.max(0, Math.min(1, state.tips / b.tipsGoal));
@@ -111,6 +123,9 @@ export class Hud {
     const hasQueue = state.server.queue.length > 0;
     this.drawButton(HUD_BUTTONS.clearQueue, C.marker, hasQueue ? 1 : 0.45);
     this.clearLabel.setAlpha(hasQueue ? 1 : 0.7);
+    this.drawButton(HUD_BUTTONS.help, C.marker);
+    this.drawButton(HUD_BUTTONS.hints, hintsOn ? C.select : C.inkSoft);
+    this.hintsLabel.setText(hintsOn ? 'Hints on' : 'Hints off');
     this.pausedBanner.setVisible(paused);
   }
 

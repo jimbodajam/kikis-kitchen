@@ -1,6 +1,6 @@
 /**
  * Dev-only hand-made GameStates covering every visual state, rendered frozen with
- * `?fixture=1` or `?fixture=2`. Pure (no Phaser) so tests can reuse it.
+ * `?fixture=1`, `?fixture=2` or `?fixture=3` (soft close). Pure (no Phaser) so tests can reuse it.
  *
  * This builds a fresh state for display; it never touches a live shift's state.
  */
@@ -42,6 +42,29 @@ export function buildFixture(variant: number): GameState {
       t.partyId = partyId;
     }
   };
+
+  if (variant === 3) {
+    // Soft close: the timer ran out, the line went home, seated tables still need finishing.
+    s.phase = 'closing';
+    s.timeMs = s.balance.shiftLengthMs + 4_000;
+    s.parties = [
+      party(3, 'readyToPay', 2, 3.1, 't1'),
+      party(4, 'eating', 2, 4.2, 't2', 'hurried', 8),
+      party(5, 'waitingForFood', 4, 2.2, 't4', 'regular', 9),
+    ];
+    seat('t1', 3, 'occupied');
+    seat('t2', 4, 'occupied');
+    seat('t3', null, 'dirty');
+    seat('t4', 5, 'occupied');
+    s.kitchen = { cooking: [], ready: [{ orderId: 9, tableId: 't4' }] };
+    s.server.pos = { x: 760, y: 360 };
+    s.server.hands = [];
+    s.server.tickets = [];
+    s.server.current = null;
+    s.server.queue = [];
+    s.chain = { kind: null, count: 0 };
+    return s;
+  }
 
   if (variant === 2) {
     s.parties = [

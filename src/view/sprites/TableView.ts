@@ -1,7 +1,9 @@
 import type Phaser from 'phaser';
 import type { Table, TableLayout } from '../../sim';
 import { chairOffsets, tableSize } from '../geometry';
+import { dirtyBubble, drawBubble } from '../icons';
 import { C, S, drawDishStack, textStyle } from '../palette';
+import { drawGlow } from './glow';
 import { EntityView } from './EntityView';
 
 export interface TableViewInput {
@@ -10,12 +12,17 @@ export interface TableViewInput {
   seatable: boolean;
   /** A party in line is selected but it would not fit here. */
   dimmed: boolean;
+  /** A tap here now would do something useful (seat, order, serve, pay, clear). */
+  actionable: boolean;
+  /** Dirty, and the server has a free hand to take the dishes. */
+  canClear: boolean;
 }
 
 /** A table with its chairs, capacity label and (when dirty) a dish stack. */
 export class TableView extends EntityView {
   private readonly label: Phaser.GameObjects.Text;
   private readonly seats: Phaser.GameObjects.Text;
+  private readonly bubbleText: Phaser.GameObjects.Text;
 
   constructor(
     scene: Phaser.Scene,
@@ -27,14 +34,16 @@ export class TableView extends EntityView {
     this.label.setText(layout.id.replace(/^t/, 'T')).setAlpha(0.7);
     this.seats = this.addText(0, h / 2 + 22, textStyle(14, S.inkSoft));
     this.seats.setText(`${layout.capacity} seats`);
+    this.bubbleText = this.addText(0, 0, textStyle(22, S.ink));
   }
 
   update(input: TableViewInput, timeMs: number): void {
-    const { table, seatable, dimmed } = input;
+    const { table, seatable, dimmed, actionable, canClear } = input;
     const { w, h } = tableSize(table.capacity);
     const g = this.g;
     g.clear();
 
+    if (actionable && !seatable) drawGlow(g, w + 84, h + 40, timeMs);
     if (seatable) {
       const pulse = 0.25 + 0.15 * Math.sin(timeMs / 180);
       g.fillStyle(C.select, pulse);
@@ -65,6 +74,17 @@ export class TableView extends EntityView {
       g.fillStyle(C.dirtyDark, 0.5);
       g.fillCircle(w / 2 - 18, -h / 2 + 16, 3);
       g.fillCircle(-w / 2 + 20, h / 2 - 14, 2.5);
+    }
+
+    this.bubbleText.setVisible(false);
+    if (table.status === 'dirty') {
+      drawBubble(
+        g,
+        this.bubbleText,
+        { x: w / 2 - 8, y: -h / 2 - 40 },
+        dirtyBubble(canClear),
+        timeMs,
+      );
     }
 
     this.label.setVisible(table.status === 'free');
