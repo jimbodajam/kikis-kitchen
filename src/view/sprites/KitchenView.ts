@@ -4,6 +4,7 @@ import { COUNTER_SIZE } from '../geometry';
 import { C, S, drawPlate, textStyle } from '../palette';
 import { EntityView } from './EntityView';
 import { drawGlow } from './glow';
+import { art } from '../art';
 
 export interface KitchenViewInput {
   kitchen: Kitchen;
@@ -26,10 +27,14 @@ export class KitchenView extends EntityView {
   private readonly chips: Phaser.GameObjects.Text[] = [];
   private readonly plateLabels: Phaser.GameObjects.Text[] = [];
   private readonly more: Phaser.GameObjects.Text;
+  private readonly hasArt: boolean;
 
   constructor(scene: Phaser.Scene, pos: { x: number; y: number }) {
     super(scene, pos.x, pos.y, 10);
     const { w, h } = COUNTER_SIZE;
+    const key = art(scene, 'counter');
+    this.hasArt = key !== null;
+    if (key) this.addSprite(key, 0, 6, 0.56);
     const title = this.addText(-w / 2, -h / 2 - 24, textStyle(20, S.ink));
     title.setText('Kitchen').setOrigin(0, 0.5);
     for (let i = 0; i < 3; i++)
@@ -43,24 +48,29 @@ export class KitchenView extends EntityView {
     const { w, h } = COUNTER_SIZE;
     const g = this.g;
     g.clear();
-    if (input.actionable) drawGlow(g, w + 24, h + 16, timeMs, 20);
+    this.under.clear();
+    if (input.actionable) drawGlow(this.under, w + 24, h + 16, timeMs, 20);
 
-    g.fillStyle(C.wallDark, 1);
-    g.fillRoundedRect(-w / 2, -h / 2 + 6, w, h, 14);
-    g.fillStyle(C.counter, 1);
-    g.fillRoundedRect(-w / 2, -h / 2, w, h, 14);
-    // Stove (back half).
-    g.fillStyle(0x6e5a5e, 1);
-    g.fillRoundedRect(-w / 2 + 8, -h / 2 + 8, w - 16, h / 2 - 12, 10);
-    // Pass (front half).
-    g.fillStyle(C.counterTop, 1);
-    g.fillRoundedRect(-w / 2 + 8, 4, w - 16, h / 2 - 12, 10);
+    if (!this.hasArt) {
+      g.fillStyle(C.wallDark, 1);
+      g.fillRoundedRect(-w / 2, -h / 2 + 6, w, h, 14);
+      g.fillStyle(C.counter, 1);
+      g.fillRoundedRect(-w / 2, -h / 2, w, h, 14);
+      // Stove (back half).
+      g.fillStyle(0x6e5a5e, 1);
+      g.fillRoundedRect(-w / 2 + 8, -h / 2 + 8, w - 16, h / 2 - 12, 10);
+      // Pass (front half).
+      g.fillStyle(C.counterTop, 1);
+      g.fillRoundedRect(-w / 2 + 8, 4, w - 16, h / 2 - 12, 10);
+    }
 
     const x0 = -((SLOTS - 1) * SLOT_GAP) / 2 - 8;
     const stoveY = -h / 4 + 2;
     for (let i = 0; i < SLOTS; i++) {
       const x = x0 + i * SLOT_GAP;
       const order = kitchen.cooking[i];
+      // With art the stove is in the picture, so only active pots are drawn.
+      if (this.hasArt && !order) continue;
       g.fillStyle(0x4a3c40, 1);
       g.fillCircle(x, stoveY, 16);
       if (order) {

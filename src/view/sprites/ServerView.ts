@@ -4,6 +4,7 @@ import { tableNumber } from '../coach';
 import { drawIcon } from '../icons';
 import { C, S, drawDishStack, drawPlate, textStyle } from '../palette';
 import { EntityView } from './EntityView';
+import { art } from '../art';
 
 const HAND_X = 36;
 
@@ -11,9 +12,12 @@ const HAND_X = 36;
 export class ServerView extends EntityView {
   private readonly ticketText: Phaser.GameObjects.Text;
   private readonly handLabels: Phaser.GameObjects.Text[];
+  private readonly sprite: Phaser.GameObjects.Image | null = null;
 
   constructor(scene: Phaser.Scene, start: { x: number; y: number }) {
     super(scene, start.x, start.y, 40);
+    const key = art(scene, 'hero-idle');
+    if (key) this.sprite = this.addSprite(key, 0, 28, 0.5, 1);
     this.ticketText = this.addText(30, -34, textStyle(16, S.ink));
     this.handLabels = [
       this.addText(-HAND_X, 24, textStyle(15, S.white)),
@@ -21,7 +25,10 @@ export class ServerView extends EntityView {
     ];
   }
 
+  private tickets = 0;
+
   update(server: Server, handsCapacity: number, dtMs: number, timeMs: number): void {
+    this.tickets = server.tickets.length;
     // Smoothly chase the sim position (the sim moves in 50ms steps).
     const k = 1 - Math.exp(-dtMs / 45);
     const nx = this.root.x + (server.pos.x - this.root.x) * k;
@@ -33,8 +40,12 @@ export class ServerView extends EntityView {
     g.clear();
     const bob = moving ? Math.abs(Math.sin(timeMs / 80)) * -3 : 0;
 
-    g.fillStyle(0x000000, 0.15);
-    g.fillEllipse(0, 26, 50, 14);
+    this.under.clear();
+    this.under.fillStyle(0x000000, 0.15);
+    this.under.fillEllipse(0, 26, 50, 14);
+    this.sprite?.setY(28 + bob);
+    // Lean slightly into the walk.
+    this.sprite?.setRotation(moving ? Math.sign(server.pos.x - nx) * 0.05 : 0);
 
     // Hand slots.
     for (let i = 0; i < Math.max(2, handsCapacity); i++) {
@@ -62,7 +73,11 @@ export class ServerView extends EntityView {
       }
     }
 
-    // Body.
+    if (!this.sprite) this.drawBody(g, bob);
+    this.drawTickets(g, bob);
+  }
+
+  private drawBody(g: Phaser.GameObjects.Graphics, bob: number): void {
     g.fillStyle(C.server, 1);
     g.fillCircle(0, bob, 26);
     g.fillStyle(C.apron, 1);
@@ -76,9 +91,10 @@ export class ServerView extends EntityView {
     g.fillStyle(C.heart, 0.6);
     g.fillCircle(-14, bob - 3, 3.5);
     g.fillCircle(14, bob - 3, 3.5);
+  }
 
-    // Ticket badge (order tickets in the apron pocket).
-    const n = server.tickets.length;
+  private drawTickets(g: Phaser.GameObjects.Graphics, bob: number): void {
+    const n = this.tickets;
     this.ticketText.setVisible(n > 0);
     if (n > 0) {
       // Order tickets in the apron pocket: the same yellow ticket as the "Order!" bubble.

@@ -1,5 +1,6 @@
 import Phaser from 'phaser';
 import { GAME_HEIGHT, GAME_WIDTH } from '../../config';
+import { queueArt } from '../art';
 import { parseLaunchOptions, randomSeed } from '../launchOptions';
 import { C, S, textStyle } from '../palette';
 import { Prefs } from '../prefs';
@@ -10,6 +11,10 @@ import type { SummaryData } from './Summary';
 export class BootScene extends Phaser.Scene {
   constructor() {
     super('Boot');
+  }
+
+  preload(): void {
+    queueArt(this);
   }
 
   create(): void {

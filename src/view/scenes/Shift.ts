@@ -22,6 +22,7 @@ import { Hud } from '../Hud';
 import { IntroCard } from '../IntroCard';
 import { Prefs } from '../prefs';
 import { C, S, textStyle } from '../palette';
+import { art } from '../art';
 import type { EntityView } from '../sprites/EntityView';
 import { KitchenView } from '../sprites/KitchenView';
 import { PartyView } from '../sprites/PartyView';
@@ -258,11 +259,23 @@ export class ShiftScene extends Phaser.Scene {
   private drawRoom(): void {
     const g = this.add.graphics().setDepth(0);
     const { width, height, door, lineSlots } = this.state.layout;
-    g.fillStyle(C.floor, 1);
-    g.fillRect(0, 0, width, height);
-    g.lineStyle(2, C.floorLine, 1);
-    for (let x = 0; x <= width; x += 80) g.lineBetween(x, 0, x, height);
-    for (let y = 40; y <= height; y += 80) g.lineBetween(0, y, width, y);
+    const floor = art(this, 'floor');
+    if (floor) {
+      // Stored at 512px; shown at 256px per tile.
+      this.add
+        .tileSprite(0, 0, width, height, floor)
+        .setOrigin(0)
+        .setTileScale(0.5)
+        .setDepth(-1)
+        // Faded into the cream background so labels, bubbles and people stay readable.
+        .setAlpha(0.45);
+    } else {
+      g.fillStyle(C.floor, 1);
+      g.fillRect(0, 0, width, height);
+      g.lineStyle(2, C.floorLine, 1);
+      for (let x = 0; x <= width; x += 80) g.lineBetween(x, 0, x, height);
+      for (let y = 40; y <= height; y += 80) g.lineBetween(0, y, width, y);
+    }
 
     // Kitchen corner tiles.
     g.fillStyle(0xefe6dc, 1);
@@ -284,12 +297,21 @@ export class ShiftScene extends Phaser.Scene {
       .setDepth(1);
 
     // Door.
-    g.fillStyle(C.wallDark, 1);
-    g.fillRoundedRect(door.x - 44, door.y - 30, 88, 80, 10);
-    g.fillStyle(0xa8723f, 1);
-    g.fillRoundedRect(door.x - 36, door.y - 22, 72, 72, 8);
-    g.fillStyle(C.gold, 1);
-    g.fillCircle(door.x + 22, door.y + 14, 4);
+    const doorArt = art(this, 'door');
+    if (doorArt) {
+      this.add
+        .image(door.x, door.y + 62, doorArt)
+        .setScale(0.5)
+        .setOrigin(0.5, 1)
+        .setDepth(1);
+    } else {
+      g.fillStyle(C.wallDark, 1);
+      g.fillRoundedRect(door.x - 44, door.y - 30, 88, 80, 10);
+      g.fillStyle(0xa8723f, 1);
+      g.fillRoundedRect(door.x - 36, door.y - 22, 72, 72, 8);
+      g.fillStyle(C.gold, 1);
+      g.fillCircle(door.x + 22, door.y + 14, 4);
+    }
     this.add
       .text(door.x + 76, door.y + 10, 'Door', textStyle(15, S.inkSoft))
       .setOrigin(0.5)

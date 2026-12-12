@@ -4,6 +4,14 @@ import { chairOffsets, clusterOffsets, tableSize } from '../geometry';
 import { drawBubble, partyBubble } from '../icons';
 import { C, S, drawHearts, drawPlate, textStyle } from '../palette';
 import { EntityView } from './EntityView';
+import { customerArt } from '../art';
+
+/** Customer sprites: standing scale, and how much of the body shows when seated. */
+const CUSTOMER_SCALE = 0.48;
+/** Seated: show head to hips (the top 58% of the sprite), hips on the chair seat. */
+const SEATED_SHOW = 0.58;
+/** Chair seats sit this far below the chair offsets when the table is drawn with art. */
+const SEAT_DY: Record<number, number> = { 2: 30, 4: 30 };
 
 export interface PartyViewInput {
   party: Party;
@@ -23,10 +31,26 @@ const WALK_PX_PER_SEC = 360;
 /** A party: members as circles, heart pips, and a status bubble when seated. */
 export class PartyView extends EntityView {
   private readonly bubbleText: Phaser.GameObjects.Text;
+  private readonly members: Phaser.GameObjects.Image[] = [];
+  private looks: string[] | null = null;
 
   constructor(scene: Phaser.Scene, start: Vec2) {
     super(scene, start.x, start.y, 20);
     this.bubbleText = this.addText(0, 0, textStyle(22, S.ink));
+  }
+
+  /** One sprite per member, picked from the party id so a party keeps its look. */
+  private memberSprites(party: Party): Phaser.GameObjects.Image[] | null {
+    if (!this.looks) {
+      const keys = customerArt(this.scene, party.type);
+      if (keys.length === 0) return null;
+      this.looks = Array.from(
+        { length: party.size },
+        (_, i) => keys[(party.id * 7 + i) % keys.length]!,
+      );
+      for (const key of this.looks) this.members.push(this.addSprite(key, 0, 0, CUSTOMER_SCALE, 1));
+    }
+    return this.members;
   }
 
   update(input: PartyViewInput, dtMs: number, timeMs: number): void {
@@ -46,6 +70,9 @@ export class PartyView extends EntityView {
     const tintDark = party.type === 'hurried' ? C.hurriedDark : C.regularDark;
     const g = this.g;
     g.clear();
+    const u = this.under;
+    u.clear();
+    const sprites = this.memberSprites(party);
 
     const offsets = seated
       ? chairOffsets(tableCapacity ?? 2).slice(0, party.size)
@@ -53,10 +80,35 @@ export class PartyView extends EntityView {
     const bob = arrived ? 0 : Math.sin(timeMs / 70) * 2.5;
 
     if (selected && !seated) {
-      g.fillStyle(C.select, 0.22);
-      g.fillRoundedRect(-66, -50, 132, 100, 22);
-      g.lineStyle(4, C.select, 1);
-      g.strokeRoundedRect(-66, -50, 132, 100, 22);
+      // With sprites the people are taller, so the highlight reaches up to their heads.
+      const top = sprites ? -78 : -50;
+      u.fillStyle(C.select, 0.22);
+      u.fillRoundedRect(-66, top, 132, 50 - top, 22);
+      u.lineStyle(4, C.select, 1);
+      u.strokeRoundedRect(-66, top, 132, 50 - top, 22);
+    }
+
+    if (sprites) {
+      // Draw back members first so nearer ones overlap them.
+      const order = offsets.map((o, i) => ({ o, i })).sort((a, b) => a.o.y - b.o.y);
+      for (const { o, i } of order) {
+        const img = sprites[i];
+        if (!img) continue;
+        this.art.bringToTop(img);
+        if (seated) {
+          const seatY = o.y + (SEAT_DY[tableCapacity ?? 2] ?? 30);
+          const fh = img.frame.height;
+          img.setCrop(0, 0, img.frame.width, fh * SEATED_SHOW);
+          img.setOrigin(0.5, SEATED_SHOW).setPosition(o.x, seatY);
+        } else {
+          img
+            .setCrop()
+            .setOrigin(0.5, 1)
+            .setPosition(o.x, o.y + 24 + bob);
+          u.fillStyle(0x000000, 0.14);
+          u.fillEllipse(o.x, o.y + 24, 26, 8);
+        }
+      }
     }
 
     // Plates in front of eating members.
@@ -64,7 +116,7 @@ export class PartyView extends EntityView {
       for (const o of offsets) drawPlate(g, o.x * 0.5, o.y * 0.6, 13, true);
     }
 
-    for (const o of offsets) {
+    for (const o of sprites ? [] : offsets) {
       const x = o.x;
       const y = o.y + bob;
       g.fillStyle(0x000000, 0.12);
@@ -85,7 +137,16 @@ export class PartyView extends EntityView {
     }
 
     // Hearts and bubble placement depend on where the party is.
-    let heartsY = -48;
+    if (sprites && party.type === 'hurried') {
+      // Speed lines so hurried customers stand out (until they have their own sprites).
+      for (const o of seated ? [] : offsets) {
+        g.lineStyle(2.5, C.hurriedDark, 0.9);
+        g.lineBetween(o.x + 16, o.y - 30 + bob, o.x + 26, o.y - 30 + bob);
+        g.lineBetween(o.x + 16, o.y - 20 + bob, o.x + 30, o.y - 20 + bob);
+      }
+    }
+
+    let heartsY = sprites ? -96 : -48;
     let bubble: Vec2 | null = null;
     if (seated) {
       const { w, h } = tableSize(tableCapacity ?? 2);

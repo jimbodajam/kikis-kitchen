@@ -5,6 +5,16 @@ import { dirtyBubble, drawBubble } from '../icons';
 import { C, S, drawDishStack, textStyle } from '../palette';
 import { drawGlow } from './glow';
 import { EntityView } from './EntityView';
+import { art } from '../art';
+
+/**
+ * How each table sprite is placed: display width (so its chairs land on chairOffsets) and
+ * the vertical origin (so the table top's centre sits at the table position).
+ */
+const TABLE_ART = {
+  2: { id: 'table-2', width: 214, originY: 0.22 },
+  4: { id: 'table-4', width: 272, originY: 0.25 },
+} as const;
 
 export interface TableViewInput {
   table: Table;
@@ -23,6 +33,7 @@ export class TableView extends EntityView {
   private readonly label: Phaser.GameObjects.Text;
   private readonly seats: Phaser.GameObjects.Text;
   private readonly bubbleText: Phaser.GameObjects.Text;
+  private readonly sprite: Phaser.GameObjects.Image | null = null;
 
   constructor(
     scene: Phaser.Scene,
@@ -35,6 +46,13 @@ export class TableView extends EntityView {
     this.seats = this.addText(0, h / 2 + 22, textStyle(14, S.inkSoft));
     this.seats.setText(`${layout.capacity} seats`);
     this.bubbleText = this.addText(0, 0, textStyle(22, S.ink));
+    const spec = TABLE_ART[layout.capacity <= 2 ? 2 : 4];
+    const key = art(scene, spec.id);
+    if (key) {
+      this.sprite = this.addSprite(key, 0, 0, 1, spec.originY);
+      this.sprite.setScale(spec.width / this.sprite.width);
+      this.seats.setY(this.sprite.displayHeight * (1 - spec.originY) + 12);
+    }
   }
 
   update(input: TableViewInput, timeMs: number): void {
@@ -42,31 +60,41 @@ export class TableView extends EntityView {
     const { w, h } = tableSize(table.capacity);
     const g = this.g;
     g.clear();
+    const u = this.under;
+    u.clear();
+    // With art, glows wrap the whole sprite (chairs and legs too).
+    const gw = this.sprite ? this.sprite.displayWidth - 8 : w + 84;
+    const gh = this.sprite ? this.sprite.displayHeight + 20 : h + 40;
+    const gy = this.sprite ? this.sprite.displayHeight * (0.5 - this.sprite.originY) : 0;
 
-    if (actionable && !seatable) drawGlow(g, w + 84, h + 40, timeMs);
+    if (actionable && !seatable) drawGlow(u, gw, gh, timeMs, 26, 0, gy);
     if (seatable) {
       const pulse = 0.25 + 0.15 * Math.sin(timeMs / 180);
-      g.fillStyle(C.select, pulse);
-      g.fillRoundedRect(-w / 2 - 44, -h / 2 - 22, w + 88, h + 44, 26);
-      g.lineStyle(4, C.select, 0.9);
-      g.strokeRoundedRect(-w / 2 - 44, -h / 2 - 22, w + 88, h + 44, 26);
+      const sw = this.sprite ? gw : w + 88;
+      const sh = this.sprite ? gh : h + 44;
+      u.fillStyle(C.select, pulse);
+      u.fillRoundedRect(-sw / 2, gy - sh / 2, sw, sh, 26);
+      u.lineStyle(4, C.select, 0.9);
+      u.strokeRoundedRect(-sw / 2, gy - sh / 2, sw, sh, 26);
     }
 
-    // Chairs.
-    for (const c of chairOffsets(table.capacity)) {
-      g.fillStyle(C.chair, 1);
-      g.fillRoundedRect(c.x - 15, c.y - 15, 30, 30, 9);
-      g.fillStyle(C.woodDark, 0.4);
-      g.fillRoundedRect(c.x - 15, c.y + 9, 30, 6, 3);
-    }
+    if (!this.sprite) {
+      // Chairs.
+      for (const c of chairOffsets(table.capacity)) {
+        g.fillStyle(C.chair, 1);
+        g.fillRoundedRect(c.x - 15, c.y - 15, 30, 30, 9);
+        g.fillStyle(C.woodDark, 0.4);
+        g.fillRoundedRect(c.x - 15, c.y + 9, 30, 6, 3);
+      }
 
-    // Table top.
-    g.fillStyle(C.woodDark, 1);
-    g.fillRoundedRect(-w / 2, -h / 2 + 5, w, h, 14);
-    g.fillStyle(table.status === 'dirty' ? C.woodLight : C.wood, 1);
-    g.fillRoundedRect(-w / 2, -h / 2, w, h, 14);
-    g.lineStyle(2, C.woodLight, 0.8);
-    g.strokeRoundedRect(-w / 2 + 6, -h / 2 + 6, w - 12, h - 12, 10);
+      // Table top.
+      g.fillStyle(C.woodDark, 1);
+      g.fillRoundedRect(-w / 2, -h / 2 + 5, w, h, 14);
+      g.fillStyle(table.status === 'dirty' ? C.woodLight : C.wood, 1);
+      g.fillRoundedRect(-w / 2, -h / 2, w, h, 14);
+      g.lineStyle(2, C.woodLight, 0.8);
+      g.strokeRoundedRect(-w / 2 + 6, -h / 2 + 6, w - 12, h - 12, 10);
+    }
 
     if (table.status === 'dirty') {
       drawDishStack(g, -w / 6, 6, 17);
