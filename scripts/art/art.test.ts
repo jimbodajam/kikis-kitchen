@@ -288,7 +288,7 @@ describe('manual route', () => {
         width: 102,
         height: 102,
         channels: 4,
-        background: { r: 150, g: 210, b: 120, alpha: 1 },
+        background: { r: 150, g: 185, b: 120, alpha: 1 },
       },
     })
       .png()

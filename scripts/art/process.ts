@@ -92,7 +92,8 @@ export function removeEnclosedChroma(img: RawImage, bg: [number, number, number]
     const g = data[i + 1]!;
     const b = data[i + 2]!;
     const dominance = green ? g - Math.max(r, b) : Math.min(r, b) - g;
-    if (dominance > 60) data[i + 3] = 0;
+    // 45: clears dull backdrop in contact shadows; real greens (basil, sage) measure under 45.
+    if (dominance > 45) data[i + 3] = 0;
   }
 }
 
