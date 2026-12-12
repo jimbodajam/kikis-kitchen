@@ -17,6 +17,11 @@ export default tseslint.config(
     },
   },
   {
+    // Node-side tooling (art pipeline).
+    files: ['scripts/**/*.ts'],
+    languageOptions: { globals: { ...globals.node } },
+  },
+  {
     // The simulation must stay engine-free so it can be tested headless.
     files: ['src/sim/**/*.ts'],
     rules: {

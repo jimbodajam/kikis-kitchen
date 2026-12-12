@@ -1,0 +1,145 @@
+/**
+ * Turn picked variants into game-ready sprites.
+ *
+ *   npm run art:process                (all picks -> public/assets/sprites/<id>.png + index.json)
+ *   npm run art:process -- --promote   (also copy picked non-hero probes to art/reference/style/)
+ *
+ * For each pick: make sure the background is transparent (fallback: flood-remove a flat
+ * background colour from the edges if the model returned an opaque image), trim empty
+ * margins, then scale down to fit the asset's box. Opaque tiles are cover-resized instead.
+ */
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { pathToFileURL } from 'node:url';
+import sharp from 'sharp';
+import { ASSETS, type ArtAsset } from './manifest';
+import { readPicks } from './picks';
+import { RAW, SPRITES, STYLE_REFS } from './paths';
+
+export interface RawImage {
+  data: Buffer;
+  width: number;
+  height: number;
+}
+
+/** True if any pixel is not fully opaque. Pure. */
+export function hasTransparency(img: RawImage): boolean {
+  for (let i = 3; i < img.data.length; i += 4) if (img.data[i]! < 250) return true;
+  return false;
+}
+
+/**
+ * Fallback for opaque output: flood-fill from every edge pixel through pixels close to the
+ * average corner colour, making them transparent. Interior regions of the same colour that
+ * are not connected to the edge are kept. Mutates and returns img. Pure apart from that.
+ */
+export function floodRemoveBackground(img: RawImage, tolerance = 28): RawImage {
+  const { data, width: w, height: h } = img;
+  const corners = [0, w - 1, (h - 1) * w, h * w - 1];
+  const bg = [0, 1, 2].map((c) => corners.reduce((s, p) => s + data[p * 4 + c]!, 0) / 4);
+  const close = (p: number) =>
+    Math.abs(data[p * 4]! - bg[0]!) +
+      Math.abs(data[p * 4 + 1]! - bg[1]!) +
+      Math.abs(data[p * 4 + 2]! - bg[2]!) <=
+    tolerance * 3;
+  const seen = new Uint8Array(w * h);
+  const stack: number[] = [];
+  const push = (p: number) => {
+    if (!seen[p] && close(p)) {
+      seen[p] = 1;
+      stack.push(p);
+    }
+  };
+  for (let x = 0; x < w; x++) {
+    push(x);
+    push((h - 1) * w + x);
+  }
+  for (let y = 0; y < h; y++) {
+    push(y * w);
+    push(y * w + w - 1);
+  }
+  while (stack.length) {
+    const p = stack.pop()!;
+    data[p * 4 + 3] = 0;
+    const x = p % w;
+    if (x > 0) push(p - 1);
+    if (x < w - 1) push(p + 1);
+    if (p >= w) push(p - w);
+    if (p < w * (h - 1)) push(p + w);
+  }
+  return img;
+}
+
+/** Process one image buffer for an asset. Returns PNG bytes plus the final size. */
+export async function processSprite(
+  input: Buffer,
+  asset: Pick<ArtAsset, 'fit' | 'opaque'>,
+): Promise<{ png: Buffer; width: number; height: number; keyed: boolean }> {
+  if (asset.opaque) {
+    const png = await sharp(input)
+      .resize(asset.fit.w, asset.fit.h, { fit: 'cover' })
+      .png({ compressionLevel: 9 })
+      .toBuffer();
+    return { png, width: asset.fit.w, height: asset.fit.h, keyed: false };
+  }
+  const { data, info } = await sharp(input)
+    .ensureAlpha()
+    .raw()
+    .toBuffer({ resolveWithObject: true });
+  const img: RawImage = { data, width: info.width, height: info.height };
+  const keyed = !hasTransparency(img);
+  if (keyed) floodRemoveBackground(img);
+  const trimmed = await sharp(img.data, {
+    raw: { width: img.width, height: img.height, channels: 4 },
+  })
+    .trim({ threshold: 1 })
+    .png()
+    .toBuffer();
+  const out = await sharp(trimmed)
+    .resize(asset.fit.w, asset.fit.h, { fit: 'inside', withoutEnlargement: true })
+    .png({ compressionLevel: 9 })
+    .toBuffer({ resolveWithObject: true });
+  return { png: out.data, width: out.info.width, height: out.info.height, keyed };
+}
+
+async function main(): Promise<void> {
+  const promote = process.argv.includes('--promote');
+  const picks = readPicks();
+  const ids = Object.keys(picks);
+  if (ids.length === 0) {
+    console.log('No picks yet. Review art/raw/gallery.html, then fill in art/picks.json.');
+    return;
+  }
+  mkdirSync(SPRITES, { recursive: true });
+  const index: Record<string, { w: number; h: number }> = {};
+  for (const id of ids) {
+    const asset = ASSETS.find((a) => a.id === id)!;
+    const src = join(RAW, id, `${picks[id]}.png`);
+    if (!existsSync(src)) {
+      console.warn(`! ${id}: ${picks[id]} not found in art/raw (generate it, or fix the pick)`);
+      continue;
+    }
+    const out = await processSprite(readFileSync(src), asset);
+    writeFileSync(join(SPRITES, `${id}.png`), out.png);
+    index[id] = { w: out.width, h: out.height };
+    console.log(
+      `  ${id}: ${picks[id]} -> ${out.width}x${out.height}${out.keyed ? ' (background keyed out)' : ''}`,
+    );
+    if (promote && asset.group === 'probe' && !asset.refs.includes('hero')) {
+      mkdirSync(STYLE_REFS, { recursive: true });
+      // A larger copy keeps detail for the model to learn the style from.
+      const ref = await processSprite(readFileSync(src), { fit: { w: 768, h: 768 } });
+      writeFileSync(join(STYLE_REFS, `${id}.png`), ref.png);
+      console.log(`    promoted to art/reference/style/${id}.png`);
+    }
+  }
+  writeFileSync(join(SPRITES, 'index.json'), JSON.stringify(index, null, 2) + '\n');
+  console.log(`Wrote ${Object.keys(index).length} sprite(s) to public/assets/sprites/`);
+}
+
+if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {
+  main().catch((err) => {
+    console.error(err instanceof Error ? err.message : err);
+    process.exitCode = 1;
+  });
+}

@@ -7,3 +7,9 @@ playwright-report/
 .DS_Store
 .vite/
 .claude/worktrees/
+
+# Art pipeline: raw generations and private reference photos never leave this machine
+art/raw/
+art/reference/private/
+.env.local
+.env
