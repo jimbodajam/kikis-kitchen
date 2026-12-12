@@ -7,8 +7,9 @@ import { expect, test, type Page } from '@playwright/test';
  * Timing-independent: it waits for visible changes rather than fixed delays.
  */
 type Region = { x: number; y: number; width: number; height: number };
+type Png = Awaited<ReturnType<Page['screenshot']>>;
 
-async function waitForChange(page: Page, region: Region, baseline: Buffer, message: string) {
+async function waitForChange(page: Page, region: Region, baseline: Png, message: string) {
   await expect
     .poll(async () => !(await page.screenshot({ clip: region })).equals(baseline), {
       message,
