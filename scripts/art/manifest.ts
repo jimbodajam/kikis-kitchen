@@ -177,7 +177,7 @@ const HERO_POSES: ArtAsset[] = [
     aspect: '3:4',
     size: '2K',
     fit: { w: 600, h: 800 },
-    refs: ['style', 'character'],
+    refs: ['character'],
   },
 ];
 
@@ -284,7 +284,7 @@ const FULL_SET: ArtAsset[] = [
     aspect: '2:3',
     size: '1K',
     fit: { w: 140, h: 210 },
-    refs: ['style', 'character'],
+    refs: ['character'],
   },
   {
     id: 'hero-notepad',
@@ -294,7 +294,7 @@ const FULL_SET: ArtAsset[] = [
     aspect: '2:3',
     size: '1K',
     fit: { w: 140, h: 210 },
-    refs: ['style', 'character'],
+    refs: ['character'],
   },
   icon('icon-heart', 'A plump glossy pink heart.'),
   icon('icon-coin', 'A shiny gold coin.'),
@@ -338,7 +338,7 @@ const SIT_POSES: ArtAsset[] = CUSTOMERS.map((c) => ({
   aspect: '1:1',
   size: '1K',
   fit: { w: 170, h: 170 },
-  refs: ['style', 'character'],
+  refs: ['character'],
   base: c.id,
 }));
 
@@ -361,7 +361,7 @@ const MORE_HERO_POSES: ArtAsset[] = [
   aspect: '2:3' as const,
   size: '1K' as const,
   fit: { w: 140, h: 210 },
-  refs: ['style', 'character'] as RefSet[],
+  refs: ['character'] as RefSet[],
 }));
 
 export const ASSETS: readonly ArtAsset[] = [

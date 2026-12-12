@@ -244,7 +244,8 @@ describe('manual route', () => {
       characterRefs: [],
       backdrop: 'green',
     });
-    expect(before).toContain('art/reference/style/table-2.png');
+    // Poses attach only their own character (it already carries the style).
+    expect(before).not.toContain('art/reference/style/table-2.png');
     expect(before).toContain('Pick and promote hero-idle first');
     expect(before).toContain('npm run art:import -- hero-carry');
     expect(before).toContain('ask for 2:3');
