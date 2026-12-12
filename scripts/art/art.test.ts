@@ -37,7 +37,9 @@ describe('manifest', () => {
     for (const a of ASSETS) {
       expect(a.subject).not.toMatch(/photo|likeness|real person/i);
       // Every hero pose except the one that defines her uses the character reference.
-      expect(a.refs.includes('character')).toBe(a.id.startsWith('hero-') && a.id !== 'hero-idle');
+      expect(a.refs.includes('character')).toBe(
+        (a.id.startsWith('hero-') && a.id !== 'hero-idle') || a.id.endsWith('-sit'),
+      );
     }
     expect(HERO_DESCRIPTION).toMatch(/blonde/);
     expect(HERO_DESCRIPTION).toMatch(/blue eyes/);
@@ -71,7 +73,7 @@ describe('buildPrompt', () => {
   it('asks hero poses to match the character reference only when one exists', () => {
     const withRef = buildPrompt(asset('hero-carry'), { hasStyleRefs: true, hasCharacterRef: true });
     expect(withRef).toContain('attached character reference sprite');
-    expect(withRef).toContain('Draw exactly the same character');
+    expect(withRef).toContain('Draw exactly the same person');
     expect(buildPrompt(asset('hero-carry'), { hasStyleRefs: true })).not.toContain(
       'character reference',
     );
@@ -252,7 +254,7 @@ describe('manual route', () => {
       backdrop: 'green',
     });
     expect(after).toContain('art/reference/character/hero-idle.png');
-    expect(after).toContain('Draw exactly the same character');
+    expect(after).toContain('Draw exactly the same person');
     expect(after).not.toContain('promote hero-idle first');
   });
 
@@ -385,5 +387,41 @@ describe('camera', () => {
     expect(p).toContain('straight-on three-quarter');
     expect(p).toContain('NOT isometric');
     expect(asset('table-4').subject).toContain('facing in towards the table');
+  });
+});
+
+describe('room and poses', () => {
+  it('the room is an opaque full-scene backdrop with no furniture', () => {
+    const room = asset('room');
+    expect(room).toMatchObject({ opaque: true, view: 'scene', aspect: '16:9' });
+    const p = buildPrompt(room, { hasStyleRefs: true });
+    expect(p).toContain('filling the image edge to edge');
+    expect(p).not.toContain('tile seamlessly');
+    expect(room.subject).toMatch(/no tables, no chairs/);
+  });
+
+  it('each customer has a sitting pose that attaches that customer as reference', () => {
+    const sit = asset('customer-regular-2-sit');
+    expect(sit.base).toBe('customer-regular-2');
+    expect(sit.subject).toContain('grey beard');
+    expect(sit.subject).toContain('facing to the RIGHT');
+    const text = manualInstructions(sit, {
+      styleRefs: ['table-2.png'],
+      characterRefs: ['hero-idle.png', 'customer-regular-2.png', 'customer-regular-3.png'],
+      backdrop: 'green',
+    });
+    expect(text).toContain('art/reference/character/customer-regular-2.png');
+    expect(text).not.toContain('hero-idle.png');
+    expect(text).not.toContain('customer-regular-3.png');
+  });
+
+  it('server poses still attach hero-idle only', () => {
+    const text = manualInstructions(asset('hero-walk-1'), {
+      styleRefs: [],
+      characterRefs: ['hero-idle.png', 'customer-regular-2.png'],
+      backdrop: 'green',
+    });
+    expect(text).toContain('art/reference/character/hero-idle.png');
+    expect(text).not.toContain('customer-regular-2.png');
   });
 });

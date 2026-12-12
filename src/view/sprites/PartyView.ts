@@ -4,7 +4,16 @@ import { chairOffsets, clusterOffsets, tableSize } from '../geometry';
 import { drawBubble, partyBubble } from '../icons';
 import { C, S, drawHearts, drawPlate, textStyle } from '../palette';
 import { EntityView } from './EntityView';
-import { PERSON_H, SEATED_SHOW, customerArt, seatOffsets, standingOffsets } from '../art';
+import {
+  PERSON_H,
+  SEATED_SHOW,
+  SIT_H,
+  SIT_HIPS,
+  art,
+  customerArt,
+  seatOffsets,
+  standingOffsets,
+} from '../art';
 
 /** With art, a standing person's feet are this far below the party's position. */
 const FEET_Y = PERSON_H / 2;
@@ -64,6 +73,8 @@ export class PartyView extends EntityView {
     if (dist <= step) this.root.setPosition(home.x, home.y);
     else this.root.setPosition(this.root.x + (dx / dist) * step, this.root.y + (dy / dist) * step);
     const arrived = dist <= step;
+    // Nearer (lower) parties draw over the ones behind them.
+    this.root.setDepth(20 + this.root.y / 1000);
 
     const seated = arrived && tableCapacity !== null && party.status !== 'inLine';
     const tint = party.type === 'hurried' ? C.hurried : C.regular;
@@ -100,6 +111,24 @@ export class PartyView extends EntityView {
         if (!img) continue;
         this.art.bringToTop(img);
         img.setVisible(true);
+        const look = this.looks?.[i] ?? '';
+        const sitKey = seated ? art(this.scene, `${look.replace(/^art:/, '')}-sit`) : null;
+        if (sitKey) {
+          // Sitting pose: hips on the seat, facing the table (mirrored on the right side).
+          if (img.texture.key !== sitKey) img.setTexture(sitKey);
+          const onRight = o.x > 0;
+          img
+            .setCrop()
+            .setScale(SIT_H / img.frame.height)
+            .setFlipX(onRight)
+            .setOrigin(onRight ? 1 - SIT_HIPS.x : SIT_HIPS.x, SIT_HIPS.y)
+            .setPosition(o.x, o.y);
+          continue;
+        }
+        if (img.texture.key !== look) {
+          img.setTexture(look).setFlipX(false);
+          img.setScale(PERSON_H / img.frame.height);
+        }
         if (seated) {
           // Head to hips, hips on the chair seat.
           img.setCrop(0, 0, img.frame.width, img.frame.height * SEATED_SHOW);

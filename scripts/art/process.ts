@@ -187,16 +187,21 @@ async function main(): Promise<void> {
     console.log(
       `  ${id}: ${picks[id]} -> ${out.width}x${out.height}${out.keyed ? ' (background keyed out)' : ''}`,
     );
-    if (promote && asset.group === 'probe') {
-      // The hero defines the character for her other poses; the rest define the style.
-      // (The hero is kept out of the style set so customers don't all come out blonde.)
-      const isHero = id === 'hero-idle';
-      const dir = isHero ? CHARACTER_REFS : STYLE_REFS;
-      mkdirSync(dir, { recursive: true });
-      // A larger copy keeps detail for the model to learn from.
-      const ref = await processSprite(readFileSync(src), { fit: { w: 768, h: 768 } });
-      writeFileSync(join(dir, `${id}.png`), ref.png);
-      console.log(`    promoted to art/reference/${isHero ? 'character' : 'style'}/${id}.png`);
+    if (promote) {
+      // Probes define the style (except the hero, so customers don't all come out blonde).
+      // The hero and each standing customer become character references for their poses.
+      const dirs: [string, string][] = [];
+      if (asset.group === 'probe' && id !== 'hero-idle') dirs.push([STYLE_REFS, 'style']);
+      if (id === 'hero-idle' || /^customer-[a-z]+-\d+$/.test(id)) {
+        dirs.push([CHARACTER_REFS, 'character']);
+      }
+      for (const [dir, name] of dirs) {
+        mkdirSync(dir, { recursive: true });
+        // A larger copy keeps detail for the model to learn from.
+        const ref = await processSprite(readFileSync(src), { fit: { w: 768, h: 768 } });
+        writeFileSync(join(dir, `${id}.png`), ref.png);
+        console.log(`    promoted to art/reference/${name}/${id}.png`);
+      }
     }
   }
   writeFileSync(join(SPRITES, 'index.json'), JSON.stringify(index, null, 2) + '\n');

@@ -9,7 +9,7 @@ import { existsSync, mkdirSync, readdirSync, writeFileSync } from 'node:fs';
 import { basename, join } from 'node:path';
 import sharp from 'sharp';
 import { parseGenArgs } from './args';
-import { type ArtAsset, findAsset } from './manifest';
+import { type ArtAsset, characterBase, findAsset } from './manifest';
 import { type Backdrop, BACKDROPS, buildPrompt } from './prompt';
 
 /** Next free variant name given existing file names in an asset folder. Pure. */
@@ -32,16 +32,17 @@ export function manualInstructions(
   if (asset.refs.includes('style')) {
     uploads.push(...opts.styleRefs.map((f) => `art/reference/style/${f}`));
   }
+  const ownRef = opts.characterRefs.filter((f) => f === `${characterBase(asset)}.png`);
   if (asset.refs.includes('character')) {
-    uploads.push(...opts.characterRefs.map((f) => `art/reference/character/${f}`));
+    uploads.push(...ownRef.map((f) => `art/reference/character/${f}`));
   }
   const lines = [
     `=== ${asset.id} ===`,
     `Aspect ratio: ask for ${asset.aspect}${asset.size === '2K' ? ' at high resolution' : ''}.`,
   ];
-  if (asset.refs.includes('character') && opts.characterRefs.length === 0) {
+  if (asset.refs.includes('character') && ownRef.length === 0) {
     lines.push(
-      '! Pick and promote hero-idle first (npm run art:process -- --promote), so she looks the same in every pose.',
+      `! Pick and promote ${characterBase(asset)} first (npm run art:process -- --promote), so it looks the same in every pose.`,
     );
   }
   lines.push(
@@ -54,7 +55,7 @@ export function manualInstructions(
   lines.push(
     buildPrompt(asset, {
       hasStyleRefs: asset.refs.includes('style') && opts.styleRefs.length > 0,
-      hasCharacterRef: asset.refs.includes('character') && opts.characterRefs.length > 0,
+      hasCharacterRef: asset.refs.includes('character') && ownRef.length > 0,
       backdrop: opts.backdrop,
     }),
   );

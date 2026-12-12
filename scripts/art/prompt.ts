@@ -1,4 +1,11 @@
-import { type ArtAsset, SPRITE_RULES, STYLE_GUIDE, TILE_RULES, VIEW_TEXT } from './manifest';
+import {
+  type ArtAsset,
+  SCENE_RULES,
+  SPRITE_RULES,
+  STYLE_GUIDE,
+  TILE_RULES,
+  VIEW_TEXT,
+} from './manifest';
 
 /**
  * What goes behind a sprite. The API returns real transparency. The free web app can't, so
@@ -44,13 +51,15 @@ export function buildPrompt(asset: ArtAsset, opts: PromptOptions): string {
   }
   if (opts.hasCharacterRef && asset.refs.includes('character')) {
     parts.push(
-      'The attached character reference sprite shows the cafe server. Draw exactly the same ' +
-        'character: the same face, hair, eye colour, freckles and outfit, now in the pose described.',
+      'The attached character reference sprite shows this exact character. Draw exactly the same ' +
+        'person: the same face, hair, eye colour, clothes and colours, now in the pose described.',
     );
   }
   parts.push(VIEW_TEXT[asset.view]);
   parts.push(`Subject: ${asset.subject}`);
-  if (asset.opaque || asset.view === 'tile') {
+  if (asset.view === 'scene') {
+    parts.push(SCENE_RULES);
+  } else if (asset.opaque || asset.view === 'tile') {
     parts.push(TILE_RULES);
   } else {
     parts.push(`${SPRITE_RULES} ${BACKDROP_TEXT[opts.backdrop ?? 'transparent']}`);

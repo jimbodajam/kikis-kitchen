@@ -53,7 +53,7 @@ export function customerArt(scene: Phaser.Scene, type: string): string[] {
 // slightly big) so the people stay readable, but they come from one place.
 
 /** On-screen height of a standing person (customers and the server). */
-export const PERSON_H = 120;
+export const PERSON_H = 150;
 
 /** Display heights relative to a person, by sprite. */
 export const ART_HEIGHT = {
@@ -65,7 +65,12 @@ export const ART_HEIGHT = {
 /** Floor planks: shown at this fraction of their stored size. */
 export const FLOOR_TILE_SCALE = 0.3;
 
-/** Seated customers show head to hips: this top fraction of their sprite. */
+/** A seated person (sitting pose sprite), head to feet, relative to standing height. */
+export const SIT_H = 0.74 * PERSON_H;
+/** Point of a sitting sprite (facing right) that sits on the chair seat: the hips. */
+export const SIT_HIPS = { x: 0.42, y: 0.6 } as const;
+
+/** Without a sitting pose, seated customers show head to hips: this top fraction. */
 export const SEATED_SHOW = 0.55;
 
 /**

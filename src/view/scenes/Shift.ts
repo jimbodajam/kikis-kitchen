@@ -259,8 +259,11 @@ export class ShiftScene extends Phaser.Scene {
   private drawRoom(): void {
     const g = this.add.graphics().setDepth(0);
     const { width, height, door, lineSlots } = this.state.layout;
+    const room = art(this, 'room');
     const floor = art(this, 'floor');
-    if (floor) {
+    if (room) {
+      this.add.image(0, 0, room).setOrigin(0).setDisplaySize(width, height).setDepth(-1);
+    } else if (floor) {
       // Stored at 512px; shown at 256px per tile.
       this.add
         .tileSprite(0, 0, width, height, floor)
@@ -277,20 +280,23 @@ export class ShiftScene extends Phaser.Scene {
       for (let y = 40; y <= height; y += 80) g.lineBetween(0, y, width, y);
     }
 
-    // Kitchen corner tiles.
-    g.fillStyle(0xefe6dc, 1);
-    g.fillRect(900, 64, 380, 200);
-    g.lineStyle(1, 0xdccfc2, 1);
-    for (let x = 900; x <= 1280; x += 32) g.lineBetween(x, 64, x, 264);
-    for (let y = 64; y <= 264; y += 32) g.lineBetween(900, y, 1280, y);
-
-    // Waiting rug along the line slots.
     const first = lineSlots[0] ?? { x: 110, y: 160 };
     const last = lineSlots[lineSlots.length - 1] ?? first;
-    g.fillStyle(0xf3c9b4, 0.6);
-    g.fillRoundedRect(first.x - 82, first.y - 78, 164, last.y - first.y + 150, 26);
-    g.lineStyle(3, 0xe9a98c, 0.7);
-    g.strokeRoundedRect(first.x - 74, first.y - 70, 148, last.y - first.y + 134, 22);
+    // The painted room has its own kitchen tiles and queue rug.
+    if (!room) {
+      // Kitchen corner tiles.
+      g.fillStyle(0xefe6dc, 1);
+      g.fillRect(900, 64, 380, 200);
+      g.lineStyle(1, 0xdccfc2, 1);
+      for (let x = 900; x <= 1280; x += 32) g.lineBetween(x, 64, x, 264);
+      for (let y = 64; y <= 264; y += 32) g.lineBetween(900, y, 1280, y);
+
+      // Waiting rug along the line slots.
+      g.fillStyle(0xf3c9b4, 0.6);
+      g.fillRoundedRect(first.x - 82, first.y - 78, 164, last.y - first.y + 150, 26);
+      g.lineStyle(3, 0xe9a98c, 0.7);
+      g.strokeRoundedRect(first.x - 74, first.y - 70, 148, last.y - first.y + 134, 22);
+    }
     this.add
       // Above the rug: the door sits at its bottom end.
       .text(first.x, first.y - 90, 'Waiting', textStyle(15, S.inkSoft))
@@ -475,6 +481,7 @@ export class ShiftScene extends Phaser.Scene {
         case 'orderTaken':
         case 'foodServed':
         case 'tableCleared': {
+          if (e.type === 'orderTaken') this.server.showPose('hero-notepad', 900, this.viewMs);
           const v = this.tables.get(e.tableId);
           if (v) bounce(this, v.fx);
           break;

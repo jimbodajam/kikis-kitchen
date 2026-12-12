@@ -36,7 +36,7 @@ export class KitchenView extends EntityView {
     this.hasArt = key !== null;
     if (key) this.addSprite(key, 0, 6, artSize(scene, key, ART_HEIGHT.counter).scale, 0.56);
     const title = this.addText(-w / 2, -h / 2 - 24, textStyle(20, S.ink));
-    title.setText('Kitchen').setOrigin(0, 0.5);
+    title.setText('Kitchen').setOrigin(0, 0.5).setVisible(!this.hasArt);
     for (let i = 0; i < 3; i++)
       this.chips.push(this.addText(0, 0, textStyle(18, S.ink)).setOrigin(1, 0.5));
     for (let i = 0; i < SLOTS; i++) this.plateLabels.push(this.addText(0, 0, textStyle(11, S.ink)));

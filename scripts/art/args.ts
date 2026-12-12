@@ -7,7 +7,7 @@ export interface GenArgs {
   force: boolean;
 }
 
-const GROUPS: Group[] = ['probe', 'furniture', 'food', 'customer', 'hero', 'ui'];
+const GROUPS: Group[] = ['probe', 'room', 'furniture', 'food', 'customer', 'sit', 'hero', 'ui'];
 
 /**
  * art:gen [ids...] [--group <g>|--all] [--variants N] [--dry-run] [--force]

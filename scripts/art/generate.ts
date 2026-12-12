@@ -15,7 +15,7 @@ import { GoogleGenAI } from '@google/genai';
 import { estimateCost, parseGenArgs } from './args';
 import { loadApiKey } from './env';
 import { writeGallery } from './gallery';
-import { type ArtAsset, MODEL, type RefSet } from './manifest';
+import { type ArtAsset, MODEL, type RefSet, characterBase } from './manifest';
 import { CHARACTER_REFS, ENV_LOCAL, RAW, STYLE_REFS } from './paths';
 import { buildPrompt } from './prompt';
 
@@ -70,16 +70,19 @@ async function withRetry<T>(fn: () => Promise<T>, label: string): Promise<T> {
 
 async function main(): Promise<void> {
   const args = parseGenArgs(process.argv.slice(2));
-  const refs: Record<RefSet, RefImage[]> = {
-    style: loadRefs(STYLE_REFS, REF_LIMIT.style),
-    character: loadRefs(CHARACTER_REFS, REF_LIMIT.character),
-  };
+  const style = loadRefs(STYLE_REFS, REF_LIMIT.style);
+  const characters = loadRefs(CHARACTER_REFS, 99);
+  /** Reference images for one asset: the style set, plus its own base character. */
+  const refsFor = (asset: ArtAsset): Record<RefSet, RefImage[]> => ({
+    style,
+    character: characters.filter((r) => r.file === `${characterBase(asset)}.png`),
+  });
 
   const jobs: { asset: ArtAsset; variant: string }[] = [];
   for (const asset of args.assets) {
-    if (asset.refs.includes('character') && refs.character.length === 0) {
+    if (asset.refs.includes('character') && refsFor(asset).character.length === 0) {
       console.warn(
-        `! ${asset.id}: skipped until hero-idle is picked and promoted (npm run art:process -- --promote)`,
+        `! ${asset.id}: skipped until ${characterBase(asset)} is picked and promoted (npm run art:process -- --promote)`,
       );
       continue;
     }
@@ -93,7 +96,7 @@ async function main(): Promise<void> {
   const assetsInJobs = [...new Set(jobs.map((j) => j.asset))];
   console.log(
     `${jobs.length} image(s) to generate for ${assetsInJobs.length} asset(s); ` +
-      `style refs: ${refs.style.length}, character refs: ${refs.character.length}; ` +
+      `style refs: ${style.length}, character refs: ${characters.length}; ` +
       `estimated cost ~$${estimateCost(jobs.map((j) => j.asset)).toFixed(2)} (list-price estimate)`,
   );
 
@@ -102,8 +105,8 @@ async function main(): Promise<void> {
       console.log(`\n=== ${asset.id} (${asset.aspect}, ${asset.size}) ===`);
       console.log(
         buildPrompt(asset, {
-          hasStyleRefs: refs.style.length > 0,
-          hasCharacterRef: refs.character.length > 0,
+          hasStyleRefs: style.length > 0,
+          hasCharacterRef: refsFor(asset).character.length > 0,
         }),
       );
     }
@@ -130,9 +133,10 @@ async function main(): Promise<void> {
     for (let job = queue.shift(); job; job = queue.shift()) {
       const { asset, variant } = job;
       const label = `${asset.id}/${variant}`;
+      const refs = refsFor(asset);
       const used = asset.refs.flatMap((set) => refs[set].map((r) => ({ set, ...r })));
       const prompt = buildPrompt(asset, {
-        hasStyleRefs: refs.style.length > 0,
+        hasStyleRefs: style.length > 0,
         hasCharacterRef: refs.character.length > 0,
       });
       try {

@@ -9,7 +9,9 @@ import { PERSON_H, art } from '../art';
 const HAND_X = 36;
 /** With art: feet below the server's position, and hands at waist height. */
 const FEET_Y = 40;
-const ART_HAND_Y = -14;
+const ART_HAND_Y = FEET_Y - 0.47 * PERSON_H;
+/** Walk frames alternate this often (ms). */
+const STEP_MS = 170;
 
 /** The server: body, one slot per hand, and a ticket-count badge. */
 export class ServerView extends EntityView {
@@ -32,6 +34,27 @@ export class ServerView extends EntityView {
   }
 
   private tickets = 0;
+  /** A pose shown briefly after an action (e.g. writing an order), until this view time. */
+  private flash: { id: string; untilMs: number } | null = null;
+
+  /** Show a pose (if its sprite exists) for a moment, e.g. the notepad after taking an order. */
+  showPose(id: string, ms: number, nowMs: number): void {
+    if (art(this.scene, id)) this.flash = { id, untilMs: nowMs + ms };
+  }
+
+  /** Pick the pose sprite for what she's doing, falling back to the idle sprite. */
+  private pose(server: Server, moving: boolean, timeMs: number): string | null {
+    const has = (id: string) => art(this.scene, id);
+    if (this.flash && timeMs < this.flash.untilMs && !moving) return has(this.flash.id);
+    this.flash = null;
+    const holding = server.hands[0]?.kind ?? server.hands[1]?.kind;
+    if (holding === 'dish' && has('hero-carry')) return has('hero-carry');
+    if (holding === 'dirty' && has('hero-dishes')) return has('hero-dishes');
+    if (moving && has('hero-walk-1') && has('hero-walk-2')) {
+      return has(Math.floor(timeMs / STEP_MS) % 2 ? 'hero-walk-2' : 'hero-walk-1');
+    }
+    return has('hero-idle');
+  }
 
   update(server: Server, handsCapacity: number, dtMs: number, timeMs: number): void {
     this.tickets = server.tickets.length;
@@ -54,6 +77,16 @@ export class ServerView extends EntityView {
       this.sprite ? 40 : 50,
       this.sprite ? 11 : 14,
     );
+    if (this.sprite) {
+      const key = this.pose(server, moving, timeMs);
+      if (key && this.sprite.texture.key !== key) {
+        this.sprite.setTexture(key);
+        // Every pose is drawn at the same person height.
+        this.sprite.setScale(PERSON_H / this.sprite.frame.height);
+      }
+      // Face the way she walks (the art faces the viewer, so this is a subtle flip).
+      if (moving) this.sprite.setFlipX(server.pos.x < nx);
+    }
     this.sprite?.setY(FEET_Y + bob);
     // Lean slightly into the walk.
     this.sprite?.setRotation(moving ? Math.sign(server.pos.x - nx) * 0.05 : 0);
