@@ -3,6 +3,7 @@ import type { Balance } from '../sim/types';
 /** All gameplay tunables. Change feel here, not in sim code. */
 export const DEFAULT_BALANCE: Balance = {
   shiftLengthMs: 180_000,
+  closingMaxMs: 60_000,
   tipsGoal: 100,
   maxHearts: 5,
   heartDrainPerSec: {

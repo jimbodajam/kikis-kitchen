@@ -111,7 +111,15 @@ export interface ShiftStats {
   bestChain: number;
 }
 
-export type ShiftPhase = 'playing' | 'ended';
+/**
+ * playing: normal service.
+ * closing: the shift timer has run out. The door is shut (no spawns), and parties still in
+ *   line go home without counting as walkouts. Seated parties stay, and the player keeps
+ *   serving until every table has paid or left, or until balance.closingMaxMs has passed.
+ *   Commands are still accepted.
+ * ended: summary time. Every command is rejected.
+ */
+export type ShiftPhase = 'playing' | 'closing' | 'ended';
 
 export interface GameState {
   timeMs: number;
@@ -176,6 +184,8 @@ export type GameEvent =
   | { type: 'actionStarted'; target: Target }
   | { type: 'actionFizzled'; target: Target; reason: FizzleReason }
   | { type: 'commandRejected'; command: Command; reason: RejectReason }
+  /** The timer ran out: phase is now 'closing'. partiesSentHome = line parties that left. */
+  | { type: 'doorClosed'; partiesSentHome: number }
   | { type: 'shiftEnded'; tips: number; goal: number; stats: ShiftStats };
 
 export interface TableLayout {
@@ -201,6 +211,8 @@ export interface Layout {
 
 export interface Balance {
   shiftLengthMs: number;
+  /** Max overtime in the closing phase before the shift ends regardless. */
+  closingMaxMs: number;
   tipsGoal: number;
   maxHearts: number;
   /** Hearts lost per second, by status, for a regular customer. 0 = no drain. */

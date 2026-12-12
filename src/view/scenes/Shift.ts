@@ -168,10 +168,10 @@ export class ShiftScene extends Phaser.Scene {
   update(_time: number, delta: number): void {
     const dt = Math.min(delta, MAX_FRAME_MS);
     this.viewMs += dt;
-    if (!this.frozen && !this.paused && this.state.phase === 'playing') {
+    if (!this.frozen && !this.paused && this.running()) {
       this.accMs += dt * this.timeScale;
       const events: GameEvent[] = [];
-      while (this.accMs >= TICK_MS && this.state.phase === 'playing') {
+      while (this.accMs >= TICK_MS && this.running()) {
         events.push(...tick(this.state, TICK_MS));
         this.accMs -= TICK_MS;
       }
@@ -189,11 +189,17 @@ export class ShiftScene extends Phaser.Scene {
     return events;
   }
 
+  /** True until the shift has fully ended (playing or closing). A method, so TS does not
+   * narrow the phase across tick() calls that mutate it. */
+  private running(): boolean {
+    return this.state.phase !== 'ended';
+  }
+
   /** Synchronously step the sim (debug hook / tests). */
   private advance(ms: number): GameEvent[] {
     const events: GameEvent[] = [];
     let left = ms;
-    while (left > 0 && this.state.phase === 'playing') {
+    while (left > 0 && this.running()) {
       const step = Math.min(TICK_MS, left);
       events.push(...tick(this.state, step));
       left -= step;
