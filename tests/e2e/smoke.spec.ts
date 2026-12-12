@@ -35,6 +35,7 @@ test('page loads with a canvas and no errors', async ({ page }, testInfo) => {
 
 test.describe('gameplay via window.__kiki', () => {
   test('seat, order, cook, serve, eat, collect earns tips', async ({ page }, testInfo) => {
+    test.slow(); // many advance() round trips; 3x the configured timeout
     const errors = trackErrors(page);
     await page.goto('/?seed=1&scene=shift');
     await page.locator('#game canvas').waitFor();
