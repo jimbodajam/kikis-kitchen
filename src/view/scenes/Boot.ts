@@ -1,45 +1,52 @@
 import Phaser from 'phaser';
 import { GAME_HEIGHT, GAME_WIDTH } from '../../config';
+import { parseLaunchOptions, randomSeed } from '../launchOptions';
+import { C, S, textStyle } from '../palette';
+import type { ShiftData } from './Shift';
+import type { SummaryData } from './Summary';
 
-/** M0 placeholder: proves Phaser boots, scales and receives pointer input. */
+/** Title screen. Tap anywhere to start a shift. Dev URL flags can skip straight ahead. */
 export class BootScene extends Phaser.Scene {
   constructor() {
     super('Boot');
   }
 
   create(): void {
+    const opts = parseLaunchOptions(window.location.search, import.meta.env.DEV);
+    if (opts.fixture) {
+      this.scene.start('Shift', {
+        seed: 1,
+        fixture: opts.fixture,
+        demoFx: opts.demoFx,
+      } satisfies ShiftData);
+      return;
+    }
+    if (opts.scene === 'summary') {
+      this.scene.start('Summary', {
+        tips: 134,
+        goal: 120,
+        stats: { partiesServed: 14, walkouts: 2, bestChain: 4 },
+        seed: opts.seed ?? 1,
+      } satisfies SummaryData);
+      return;
+    }
+
     const cx = GAME_WIDTH / 2;
     const cy = GAME_HEIGHT / 2;
+    const g = this.add.graphics();
+    g.fillStyle(C.floor, 1);
+    g.fillRoundedRect(cx - 360, cy - 150, 720, 300, 40);
+    g.lineStyle(4, C.floorLine, 1);
+    g.strokeRoundedRect(cx - 360, cy - 150, 720, 300, 40);
 
-    this.add
-      .text(cx, cy - 40, "Kiki's Kitchen", {
-        fontFamily: 'system-ui, sans-serif',
-        fontSize: '72px',
-        color: '#7a3e5c',
-        fontStyle: 'bold',
-      })
-      .setOrigin(0.5);
-
+    this.add.text(cx, cy - 50, "Kiki's Kitchen", textStyle(76, S.title)).setOrigin(0.5);
     const hint = this.add
-      .text(cx, cy + 40, 'click anywhere', {
-        fontFamily: 'system-ui, sans-serif',
-        fontSize: '28px',
-        color: '#b0778f',
-      })
+      .text(cx, cy + 50, 'tap to start your shift', textStyle(30, S.inkSoft))
       .setOrigin(0.5);
+    this.tweens.add({ targets: hint, alpha: 0.35, duration: 900, yoyo: true, repeat: -1 });
 
-    this.tweens.add({ targets: hint, alpha: 0.3, duration: 900, yoyo: true, repeat: -1 });
-
-    this.input.on('pointerdown', (p: Phaser.Input.Pointer) => {
-      const dot = this.add.circle(p.worldX, p.worldY, 18, 0xf4a6b8);
-      this.tweens.add({
-        targets: dot,
-        scale: 2.2,
-        alpha: 0,
-        duration: 450,
-        ease: 'Quad.easeOut',
-        onComplete: () => dot.destroy(),
-      });
+    this.input.once('pointerdown', () => {
+      this.scene.start('Shift', { seed: opts.seed ?? randomSeed() } satisfies ShiftData);
     });
   }
 }
