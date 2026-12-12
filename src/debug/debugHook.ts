@@ -130,8 +130,11 @@ export function pushEvents(
 }
 
 /** The hook is on in dev builds, or in any build when the URL query has `debug=1`. */
+/** Dev builds or `?debug=1` enable the hook; `?debug=0` forces it off (to test the real player path). */
 export function isDebugEnabled(isDev: boolean, search: string): boolean {
-  return isDev || new URLSearchParams(search).get('debug') === '1';
+  const flag = new URLSearchParams(search).get('debug');
+  if (flag === '0') return false;
+  return isDev || flag === '1';
 }
 
 export interface InstallOptions {

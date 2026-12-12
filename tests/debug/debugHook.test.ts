@@ -108,6 +108,11 @@ describe('pushEvents', () => {
 });
 
 describe('isDebugEnabled', () => {
+  it('is forced off by ?debug=0, even in dev', () => {
+    expect(isDebugEnabled(true, '?debug=0')).toBe(false);
+    expect(isDebugEnabled(false, '?seed=3&debug=0')).toBe(false);
+  });
+
   it('is on in dev or with ?debug=1', () => {
     expect(isDebugEnabled(true, '')).toBe(true);
     expect(isDebugEnabled(false, '')).toBe(false);

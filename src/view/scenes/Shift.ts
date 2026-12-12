@@ -119,7 +119,12 @@ export class ShiftScene extends Phaser.Scene {
       .setVisible(false);
 
     this.mapper = new InputMapper(this, () => this.state, {
-      issue: (cmd) => this.debug?.recordEvents(this.issue(cmd)),
+      // Keep issue() outside the optional call: `debug?.record(issue(cmd))` would skip
+      // issuing entirely whenever the hook is absent (i.e. in production).
+      issue: (cmd) => {
+        const events = this.issue(cmd);
+        this.debug?.recordEvents(events);
+      },
       onUi: (a) => {
         if (a === 'togglePause' && !this.ending) this.paused = !this.paused;
       },
