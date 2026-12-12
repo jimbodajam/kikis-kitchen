@@ -97,7 +97,11 @@ export interface Server {
   current: CurrentAction | null;
 }
 
-/** What actually happened when the server arrived at a target. Used for chain bonuses. */
+/**
+ * What actually happened when the server arrived at a target. Only the table-facing kinds
+ * (takeOrder, serve, collect, clear) count toward chains; counter and tub trips are neutral
+ * (they neither extend nor break a chain), so Chain.kind is never 'counter' or 'tub'.
+ */
 export type ActionKind = 'takeOrder' | 'serve' | 'collect' | 'clear' | 'counter' | 'tub';
 
 export interface Chain {
@@ -228,7 +232,10 @@ export interface Balance {
   cookMs: number;
   /** tip = round(baseTipPerPerson * size * (hearts / maxHearts) * tipMultiplier[type]) */
   baseTipPerPerson: number;
-  /** Chain of N same-kind actions (N >= chainMinLength) adds chainBonusPerStep * (N - 1). */
+  /**
+   * Chain of N same-kind table actions (N >= chainMinLength) adds chainBonusPerStep * (N - 1).
+   * Counter and tub trips don't count and don't break the chain.
+   */
   chainMinLength: number;
   chainBonusPerStep: number;
   serverSpeedPxPerSec: number;

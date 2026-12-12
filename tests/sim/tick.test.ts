@@ -32,7 +32,9 @@ const NO_DRAIN: Balance['heartDrainPerSec'] = {
   eating: 0,
   readyToPay: 0,
 };
-const calm = (o: Partial<Balance> = {}) => quietState({ heartDrainPerSec: NO_DRAIN, ...o });
+/** No drain, and a fixed tip rate of $3/person so the tip arithmetic below stays readable. */
+const calm = (o: Partial<Balance> = {}) =>
+  quietState({ heartDrainPerSec: NO_DRAIN, baseTipPerPerson: 3, ...o });
 
 describe('tick basics', () => {
   it('advances time and ignores bad dt', () => {
@@ -383,15 +385,43 @@ describe('chain', () => {
     expect(s.stats.bestChain).toBe(3);
   });
 
-  it('a different kind resets to 1; a fizzle does not break it', () => {
+  it('a different table action resets to 1; a fizzle does not break it', () => {
     const s = calm();
     addParty(s, { tableId: 't1', status: 'readyToOrder' });
     addParty(s, { tableId: 't2', status: 'readyToOrder' });
     doActions(s, T('t1'), T('t3') /* fizzle */, T('t2'));
     expect(s.chain).toEqual({ kind: 'takeOrder', count: 2 });
-    doActions(s, COUNTER);
-    expect(s.chain).toEqual({ kind: 'counter', count: 1 });
+    table(s, 't4').status = 'dirty';
+    doActions(s, T('t4'));
+    expect(s.chain).toEqual({ kind: 'clear', count: 1 });
     expect(s.stats.bestChain).toBe(2);
+  });
+
+  it('counter and tub trips neither count toward a chain nor break one', () => {
+    const s = calm({ chainMinLength: 2, chainBonusPerStep: 1 });
+    addParty(s, { tableId: 't1', status: 'readyToOrder' });
+    addParty(s, { tableId: 't2', status: 'readyToOrder' });
+    doActions(s, T('t1'));
+    // Drop the ticket, then pick its dish up later: two successful counter trips.
+    const evs = doActions(s, COUNTER);
+    runUntil(s, (st) => st.kitchen.ready.length > 0);
+    evs.push(...doActions(s, COUNTER));
+    expect(s.server.hands).toHaveLength(1);
+    expect(ofType(evs, 'chainIncreased')).toEqual([]);
+    expect(s.chain).toEqual({ kind: 'takeOrder', count: 1 });
+    // A dirty plate to the tub is neutral too.
+    table(s, 't3').status = 'dirty';
+    doActions(s, T('t3'), TUB);
+    expect(s.chain).toEqual({ kind: 'clear', count: 1 });
+    // ...so a takeOrder after a clear restarts; but takeOrder, counter, takeOrder chains.
+    doActions(s, T('t2'));
+    expect(s.chain).toEqual({ kind: 'takeOrder', count: 1 });
+    addParty(s, { tableId: 't4', status: 'readyToOrder' });
+    const evs2 = doActions(s, COUNTER, T('t4'));
+    expect(s.chain).toEqual({ kind: 'takeOrder', count: 2 });
+    expect(ofType(evs2, 'chainIncreased')).toEqual([
+      { type: 'chainIncreased', kind: 'takeOrder', count: 2, bonus: 1 },
+    ]);
   });
 
   it('respects chainMinLength', () => {
@@ -468,17 +498,126 @@ describe('spawning', () => {
   });
 });
 
-describe('shift end', () => {
-  it('ends exactly at shiftLengthMs, emits shiftEnded once, then freezes', () => {
+describe('shift end (soft close)', () => {
+  /** Quiet, short shift: 10s on the clock, 5s of overtime at most. */
+  const short = (o: Partial<Balance> = {}) =>
+    calm({ shiftLengthMs: 10_000, closingMaxMs: 5_000, ...o });
+
+  it('with nobody seated, the door closes and the shift ends at shiftLengthMs', () => {
     const s = createInitialState({ seed: 2 });
     const evs = tick(s, s.balance.shiftLengthMs + 5_000);
     expect(s.timeMs).toBe(s.balance.shiftLengthMs);
     expect(s.phase).toBe('ended');
-    const ended = ofType(evs, 'shiftEnded');
-    expect(ended).toEqual([
+    const types = evs.map((e) => e.type);
+    expect(types.indexOf('doorClosed')).toBeLessThan(types.indexOf('shiftEnded'));
+    expect(ofType(evs, 'shiftEnded')).toEqual([
       { type: 'shiftEnded', tips: s.tips, goal: s.balance.tipsGoal, stats: s.stats },
     ]);
     expect(tick(s, 1000)).toEqual([]);
     expect(s.timeMs).toBe(s.balance.shiftLengthMs);
+  });
+
+  it('switches to closing exactly at shiftLengthMs and stops spawning', () => {
+    const s = createInitialState({
+      seed: 4,
+      balance: { ...DEFAULT_BALANCE, shiftLengthMs: 10_000, closingMaxMs: 60_000 },
+    });
+    s.balance = { ...s.balance, heartDrainPerSec: NO_DRAIN };
+    const seated = addParty(s, { tableId: 't3', status: 'readyToOrder', size: 1 });
+    tick(s, 9_950);
+    expect(s.phase).toBe('playing');
+    const evs = tick(s, 20_000);
+    expect(ofType(evs, 'doorClosed')).toHaveLength(1);
+    expect(s.phase).toBe('closing');
+    expect(s.timeMs).toBe(29_950);
+    // Nothing arrives after the door closes (spawn interval is 16s at most here).
+    expect(ofType(evs, 'partyArrived')).toEqual([]);
+    expect(s.parties).toEqual([seated]);
+  });
+
+  it('sends the line home without counting walkouts', () => {
+    const s = short();
+    addParty(s);
+    addParty(s);
+    const seated = addParty(s, { tableId: 't1', status: 'readyToOrder' });
+    const evs = tick(s, 10_000);
+    expect(ofType(evs, 'doorClosed')).toEqual([{ type: 'doorClosed', partiesSentHome: 2 }]);
+    expect(ofType(evs, 'partyWalkedOut')).toEqual([]);
+    expect(s.stats.walkouts).toBe(0);
+    expect(s.parties).toEqual([seated]);
+    expect(getLine(s)).toEqual([]);
+    expect(s.phase).toBe('closing');
+  });
+
+  it('seated parties finish and pay during closing, and the shift ends once they leave', () => {
+    const s = short({ closingMaxMs: 60_000 });
+    const p = addParty(s, { tableId: 't1', status: 'readyToOrder', size: 2 });
+    tick(s, 10_000);
+    expect(s.phase).toBe('closing');
+    // Commands still work while closing.
+    doActions(s, T('t1'), COUNTER);
+    runUntil(s, (st) => st.kitchen.ready.length > 0);
+    doActions(s, COUNTER, T('t1'));
+    expect(p.status).toBe('eating');
+    runUntil(s, () => p.status === 'readyToPay');
+    expect(s.phase).toBe('closing');
+    const evs = doActions(s, T('t1'));
+    expect(ofType(evs, 'tipEarned')).toHaveLength(1);
+    expect(s.stats.partiesServed).toBe(1);
+    expect(s.phase).toBe('ended');
+    expect(ofType(evs, 'shiftEnded')).toEqual([
+      { type: 'shiftEnded', tips: s.tips, goal: s.balance.tipsGoal, stats: s.stats },
+    ]);
+    expect(s.tips).toBeGreaterThan(0);
+  });
+
+  it('seated parties can still walk out while closing', () => {
+    // 5 hearts at 0.25/s: they leave 20s in, 10s after the door closes.
+    const s = short({
+      closingMaxMs: 60_000,
+      heartDrainPerSec: { ...NO_DRAIN, readyToOrder: 0.25 },
+    });
+    addParty(s, { tableId: 't1', status: 'readyToOrder', hearts: 5 });
+    const evs = tick(s, 60_000);
+    expect(ofType(evs, 'doorClosed')).toHaveLength(1);
+    expect(ofType(evs, 'partyWalkedOut')).toHaveLength(1);
+    expect(s.stats.walkouts).toBe(1);
+    expect(s.phase).toBe('ended');
+    expect(s.timeMs).toBe(20_000);
+  });
+
+  it('ends at the overtime cap even with guests still seated', () => {
+    const s = short();
+    addParty(s, { tableId: 't1', status: 'readyToOrder' });
+    const evs = tick(s, 60_000);
+    expect(s.timeMs).toBe(15_000);
+    expect(s.phase).toBe('ended');
+    expect(ofType(evs, 'shiftEnded')).toHaveLength(1);
+    expect(s.stats.walkouts).toBe(0);
+    expect(tick(s, 1000)).toEqual([]);
+  });
+
+  it('emits doorClosed and shiftEnded exactly once across many small ticks', () => {
+    const s = short();
+    addParty(s);
+    addParty(s, { tableId: 't1', status: 'readyToOrder' });
+    const evs = [];
+    for (let i = 0; i < 1000; i++) evs.push(...tick(s, 37));
+    expect(ofType(evs, 'doorClosed')).toHaveLength(1);
+    expect(ofType(evs, 'shiftEnded')).toHaveLength(1);
+    expect(s.timeMs).toBe(15_000);
+  });
+
+  it('commands are accepted while closing and rejected once ended', () => {
+    const s = short();
+    addParty(s, { tableId: 't1', status: 'readyToOrder' });
+    tick(s, 10_000);
+    expect(s.phase).toBe('closing');
+    expect(applyCommand(s, { type: 'interact', target: T('t1') })).toEqual([]);
+    tick(s, 10_000);
+    expect(s.phase).toBe('ended');
+    expect(applyCommand(s, { type: 'interact', target: T('t1') })).toMatchObject([
+      { type: 'commandRejected', reason: 'shiftEnded' },
+    ]);
   });
 });

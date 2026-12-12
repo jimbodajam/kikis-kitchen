@@ -1,16 +1,23 @@
 import { describe, expect, it } from 'vitest';
-import { createInitialState, tick, TICK_MS, type GameState } from '../../src/sim';
-import { chainBot, greedyBot, issue, randomBot, type Bot } from './bots';
+import { DEFAULT_BALANCE } from '../../src/data/balance';
+import { createInitialState, tick, TICK_MS, type Balance, type GameState } from '../../src/sim';
+import { beginnerBot, chainBot, greedyBot, issue, randomBot, type Bot } from './bots';
 
-/** Play one full shift with a bot, calling check() after every tick. */
-function playShift(seed: number, bot: Bot, check?: (s: GameState) => void): GameState {
-  const state = createInitialState({ seed });
+/** Play one full shift (closing included) with a bot, calling check() after every tick. */
+function playShift(
+  seed: number,
+  bot: Bot,
+  check?: (s: GameState) => void,
+  balance: Balance = DEFAULT_BALANCE,
+): GameState {
+  const state = createInitialState({ seed, balance });
+  const maxTicks = (balance.shiftLengthMs + balance.closingMaxMs) / TICK_MS + 10;
   let guard = 0;
-  while (state.phase === 'playing') {
+  while (state.phase !== 'ended') {
     issue(state, bot(state));
     tick(state, TICK_MS);
     check?.(state);
-    if (++guard > state.balance.shiftLengthMs / TICK_MS + 10) throw new Error('did not end');
+    if (++guard > maxTicks) throw new Error('did not end');
   }
   return state;
 }
@@ -73,11 +80,14 @@ describe('scripted full shift (greedy bot)', () => {
       stuck.check(s);
     });
     expect(a.phase).toBe('ended');
-    expect(a.timeMs).toBe(a.balance.shiftLengthMs);
+    expect(a.timeMs).toBeGreaterThanOrEqual(a.balance.shiftLengthMs);
+    expect(a.timeMs).toBeLessThanOrEqual(a.balance.shiftLengthMs + a.balance.closingMaxMs);
     expect(a.tips).toBeGreaterThan(0);
     expect(a.stats.partiesServed).toBeGreaterThan(0);
     // The longest any table can legitimately wait is one full-heart patience drain.
-    expect(stuck.worstMs).toBeLessThan(60_000);
+    const bal = a.balance;
+    const slowest = Math.min(...Object.values(bal.heartDrainPerSec).filter((d) => d > 0));
+    expect(stuck.worstMs).toBeLessThan((bal.maxHearts / slowest) * 1000);
 
     const b = playShift(1234, greedyBot);
     expect(b.tips).toBe(a.tips);
@@ -98,36 +108,94 @@ describe('soak: random clicking', () => {
   });
 });
 
-describe('balance sanity', () => {
-  /** Tips summary over 20 seeds. Run with BALANCE_REPORT=1 to print it. */
-  function survey(name: string, bot: Bot) {
-    const results = Array.from({ length: 20 }, (_, i) => playShift(100 + i, bot));
+/**
+ * The balance before the beginner-friendly retune (Dec 2026), with the soft close switched
+ * off (closingMaxMs 0, so the shift ends at the bell like it used to). The chain rule is the
+ * current one; it barely matters for a beginner. Used to calibrate beginnerBot against a real
+ * first shift under that balance: 5 served, 7 walkouts, $20.
+ */
+const LEGACY_BALANCE: Balance = {
+  ...DEFAULT_BALANCE,
+  closingMaxMs: 0,
+  tipsGoal: 100,
+  heartDrainPerSec: {
+    inLine: 1 / 9,
+    reading: 0,
+    readyToOrder: 1 / 8,
+    waitingForFood: 1 / 10,
+    eating: 0,
+    readyToPay: 1 / 7,
+  },
+  baseTipPerPerson: 3,
+  spawnIntervalMs: { start: 13_000, end: 7_000 },
+  firstSpawnMs: 1_500,
+};
+
+describe('balance', () => {
+  interface Survey {
+    goal: number;
+    medianTips: number;
+    maxTips: number;
+    avgTips: number;
+    avgServed: number;
+    avgWalkouts: number;
+  }
+  /** Summary over 20 seeds. Run with BALANCE_REPORT=1 to print it. */
+  function survey(name: string, mkBot: (seed: number) => Bot, balance = DEFAULT_BALANCE): Survey {
+    const results = Array.from({ length: 20 }, (_, i) =>
+      playShift(100 + i, mkBot(100 + i), undefined, balance),
+    );
     const tips = results.map((s) => s.tips).sort((x, y) => x - y);
-    const goal = results[0]!.balance.tipsGoal;
+    const goal = balance.tipsGoal;
     const avg = (f: (s: GameState) => number) =>
-      (results.reduce((n, s) => n + f(s), 0) / results.length).toFixed(1);
+      results.reduce((n, s) => n + f(s), 0) / results.length;
+    const out: Survey = {
+      goal,
+      medianTips: tips[10]!,
+      maxTips: tips[19]!,
+      avgTips: avg((s) => s.tips),
+      avgServed: avg((s) => s.stats.partiesServed),
+      avgWalkouts: avg((s) => s.stats.walkouts),
+    };
     const proc = (globalThis as { process?: NodeLikeProcess }).process;
     if (proc?.env.BALANCE_REPORT) {
       proc.stderr.write(
         `[balance] ${name}: tips min ${tips[0]} / median ${tips[10]} / max ${tips[19]} ` +
-          `(goal ${goal}, reached ${tips.filter((x) => x >= goal).length}/20); ` +
-          `served ${avg((s) => s.stats.partiesServed)}, walkouts ${avg((s) => s.stats.walkouts)}, ` +
-          `bestChain ${avg((s) => s.stats.bestChain)}\n`,
+          `avg ${out.avgTips.toFixed(1)} (goal ${goal}, reached ${tips.filter((x) => x >= goal).length}/20); ` +
+          `served ${out.avgServed.toFixed(1)}, walkouts ${out.avgWalkouts.toFixed(1)}, ` +
+          `bestChain ${avg((s) => s.stats.bestChain).toFixed(1)}\n`,
       );
     }
-    return { median: tips[10]!, goal };
+    return out;
   }
 
-  it('a simple greedy player gets close to the goal', () => {
-    const { median, goal } = survey('greedy', greedyBot);
-    expect(median).toBeGreaterThan(goal * 0.7);
-    expect(median).toBeLessThan(goal * 1.3);
+  it('the beginner bot reproduces a real first shift under the legacy balance', () => {
+    const r = survey('beginner (legacy)', (seed) => beginnerBot(seed), LEGACY_BALANCE);
+    expect(r.avgServed).toBeGreaterThan(3.5);
+    expect(r.avgServed).toBeLessThan(6.5);
+    expect(r.avgWalkouts).toBeGreaterThan(5.5);
+    expect(r.avgWalkouts).toBeLessThan(9.5);
+    expect(r.avgTips).toBeGreaterThan(14);
+    expect(r.avgTips).toBeLessThan(32);
   });
 
-  it('a chain-aware player usually makes the goal, without crushing it', () => {
-    const { median, goal } = survey('chain', chainBot);
-    expect(median).toBeGreaterThanOrEqual(goal * 0.9);
-    expect(median).toBeLessThan(goal * 1.5);
+  it('a struggling beginner gets close to the goal, with few walkouts', () => {
+    const r = survey('beginner', (seed) => beginnerBot(seed));
+    expect(r.medianTips).toBeGreaterThanOrEqual(r.goal * 0.7);
+    expect(r.medianTips).toBeLessThanOrEqual(r.goal * 1.0);
+    expect(r.avgWalkouts).toBeLessThanOrEqual(3);
+  });
+
+  it('a simple greedy player clears the goal comfortably', () => {
+    const r = survey('greedy', () => greedyBot);
+    expect(r.medianTips).toBeGreaterThanOrEqual(r.goal * 1.4);
+    expect(r.avgWalkouts).toBeLessThan(1);
+  });
+
+  it('a strong run beats the goal by a wide margin', () => {
+    const r = survey('chain', () => chainBot);
+    expect(r.medianTips).toBeGreaterThanOrEqual(r.goal * 1.4);
+    expect(r.maxTips).toBeGreaterThanOrEqual(r.goal * 1.7);
   });
 });
 
