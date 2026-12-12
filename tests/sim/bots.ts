@@ -105,3 +105,79 @@ export function randomBot(seed: number): Bot {
 export function issue(state: GameState, cmds: Command[]): void {
   for (const c of cmds) applyCommand(state, c);
 }
+
+export interface BeginnerOpts {
+  /** Minimum gap between two decisions (ms). */
+  thinkMs: number;
+  /** Extra random gap on top of thinkMs (ms). */
+  thinkJitterMs: number;
+  /** Chance, after each decision, of a confused pause. */
+  confusedChance: number;
+  /** Confused pause length range (ms). */
+  confusedMs: [number, number];
+  /** Chance a tap goes to a random target instead of the intended one. */
+  wrongTapChance: number;
+  /** Chance of picking a random useful action instead of the most urgent one. */
+  distractedChance: number;
+  /** A party must have waited this long in line before it gets seated (ms). */
+  seatAfterMs: number;
+}
+
+export const BEGINNER_DEFAULTS: BeginnerOpts = {
+  thinkMs: 2_500,
+  thinkJitterMs: 0,
+  confusedChance: 0.08,
+  confusedMs: [6_000, 8_000],
+  wrongTapChance: 0.1,
+  distractedChance: 0.2,
+  seatAfterMs: 3_000,
+};
+
+/**
+ * A deliberately weak, human-like first-time player, calibrated against a real first shift
+ * (about 5 served, 7 walkouts, $20 under the original balance). It makes one decision at
+ * most every thinkMs (+ jitter), sometimes stalls for a confused pause, only queues one
+ * server action at a time, sometimes taps the wrong thing, often does a useful-but-not-best
+ * action, and lets a party stand in line a while before seating it. Seating uses up a turn.
+ */
+export function beginnerBot(seed: number, overrides: Partial<BeginnerOpts> = {}): Bot {
+  const o = { ...BEGINNER_DEFAULTS, ...overrides };
+  const rng: Rng = createRng(seed ^ 0xbe9);
+  const pick = <T>(xs: T[]): T => xs[randInt(rng, 0, xs.length - 1)]!;
+  let nextDecisionMs = 0;
+  return (state) => {
+    if (state.timeMs < nextDecisionMs) return [];
+    const cmd = decide(state);
+    if (!cmd) return [];
+    nextDecisionMs = state.timeMs + o.thinkMs + rng() * o.thinkJitterMs;
+    if (rng() < o.confusedChance) {
+      nextDecisionMs += randInt(rng, o.confusedMs[0], o.confusedMs[1]);
+    }
+    return [cmd];
+  };
+
+  function decide(state: GameState): Command | null {
+    // Seat the front-most party that has waited long enough, at any table that fits.
+    const ready = getLine(state).filter((p) => state.timeMs - p.arrivedAtMs >= o.seatAfterMs);
+    const free = state.tables.filter((t) => t.status === 'free');
+    for (const party of ready) {
+      const fits = free.filter((t) => t.capacity >= party.size);
+      if (fits.length > 0) return { type: 'seat', partyId: party.id, tableId: pick(fits).id };
+    }
+
+    const s = state.server;
+    if (s.current || s.queue.length > 0) return null;
+    if (rng() < o.wrongTapChance) {
+      const targets: Target[] = [
+        ...state.tables.map((t): Target => ({ kind: 'table', tableId: t.id })),
+        { kind: 'counter' },
+        { kind: 'tub' },
+      ];
+      return { type: 'interact', target: pick(targets) };
+    }
+    const options = candidates(state);
+    if (options.length === 0) return null;
+    const choice = rng() < o.distractedChance ? pick(options) : options[0]!;
+    return { type: 'interact', target: choice.target };
+  }
+}

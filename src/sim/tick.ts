@@ -7,38 +7,67 @@ export const TICK_MS = 50;
 
 /**
  * Advance the simulation by dtMs (mutates state). Returns events produced.
- * Any dtMs is accepted: it is split internally into steps of at most TICK_MS, and the
- * shift stops exactly at balance.shiftLengthMs. Non-finite or non-positive dt does nothing.
+ * Any dtMs is accepted: it is split internally into steps of at most TICK_MS. Steps stop
+ * exactly at balance.shiftLengthMs (the door closes) and at the overtime cap
+ * (shiftLengthMs + closingMaxMs). Non-finite or non-positive dt does nothing.
  *
- * Order within one step: shift timer, spawning, party timers + heart drain (walkouts),
- * cooking, server (move / perform / resolve / pop next), shift end.
+ * Soft close: at shiftLengthMs the phase becomes 'closing' (doorClosed). Line parties go home
+ * (not walkouts) and nothing spawns. Seated parties carry on as normal, and the shift ends
+ * (shiftEnded, phase 'ended') once no seated party remains or the overtime cap is reached.
+ *
+ * Order within one step: shift timer, spawning (playing only), party timers + heart drain
+ * (walkouts), cooking, server (move / perform / resolve / pop next), close / end checks.
  */
 export function tick(state: GameState, dtMs: number): GameEvent[] {
   const events: GameEvent[] = [];
   if (state.phase === 'ended' || !Number.isFinite(dtMs) || dtMs <= 0) return events;
 
   let remaining = dtMs;
-  while (remaining > 0 && state.phase === 'playing') {
-    const untilEnd = state.balance.shiftLengthMs - state.timeMs;
-    const step = Math.min(TICK_MS, remaining, Math.max(untilEnd, 0));
+  // A shift with no time on the clock (or a hand-made state) closes before stepping.
+  updateShiftPhase(state, events);
+  while (remaining > 0 && isRunning(state)) {
+    const b = state.balance;
+    const boundary = state.phase === 'playing' ? b.shiftLengthMs : b.shiftLengthMs + b.closingMaxMs;
+    const step = Math.min(TICK_MS, remaining, Math.max(boundary - state.timeMs, 0));
     remaining -= step;
     step_(state, step, events);
-    if (state.timeMs >= state.balance.shiftLengthMs) {
-      state.phase = 'ended';
-      events.push({
-        type: 'shiftEnded',
-        tips: state.tips,
-        goal: state.balance.tipsGoal,
-        stats: { ...state.stats },
-      });
-    }
+    updateShiftPhase(state, events);
   }
   return events;
 }
 
+/** A function, so TS does not narrow state.phase across calls that mutate it. */
+function isRunning(state: GameState): boolean {
+  return state.phase !== 'ended';
+}
+
+/** playing -> closing at shiftLengthMs; closing -> ended when the room is empty or at the cap. */
+function updateShiftPhase(state: GameState, events: GameEvent[]): void {
+  const b = state.balance;
+  if (state.phase === 'playing' && state.timeMs >= b.shiftLengthMs) closeDoor(state, events);
+  if (state.phase !== 'closing') return;
+  const anyoneSeated = state.parties.some((p) => p.status !== 'inLine');
+  if (anyoneSeated && state.timeMs < b.shiftLengthMs + b.closingMaxMs) return;
+  state.phase = 'ended';
+  events.push({
+    type: 'shiftEnded',
+    tips: state.tips,
+    goal: b.tipsGoal,
+    stats: { ...state.stats },
+  });
+}
+
+/** The timer ran out: shut the door and send the line home (not counted as walkouts). */
+function closeDoor(state: GameState, events: GameEvent[]): void {
+  const before = state.parties.length;
+  state.parties = state.parties.filter((p) => p.status !== 'inLine');
+  state.phase = 'closing';
+  events.push({ type: 'doorClosed', partiesSentHome: before - state.parties.length });
+}
+
 function step_(state: GameState, dt: number, events: GameEvent[]): void {
   state.timeMs += dt;
-  updateSpawning(state, dt, events);
+  if (state.phase === 'playing') updateSpawning(state, dt, events);
   updateParties(state, dt, events);
   updateKitchen(state, dt, events);
   updateServer(state, dt, events);

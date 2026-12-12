@@ -110,7 +110,6 @@ function resolveCounter(
   if (dropped === 0 && picked === 0) {
     return fizzle(k.ready.length > 0 ? 'handsFull' : 'nothingToPickUp');
   }
-  recordAction(state, 'counter', events);
 }
 
 function resolveTub(
@@ -123,7 +122,6 @@ function resolveTub(
   if (count === 0) return fizzle('nothingToDo');
   s.hands = s.hands.filter((h) => h.kind !== 'dirty');
   events.push({ type: 'dishesDropped', count });
-  recordAction(state, 'tub', events);
 }
 
 // ---------------------------------------------------------------------------------------
@@ -141,8 +139,10 @@ function restoreHearts(state: GameState, party: Party): void {
 }
 
 /**
- * Record a successful action for the chain. Same kind as the previous success extends the
- * chain, a different kind restarts it at 1 (fizzles never call this, so they don't break it).
+ * Record a successful table-facing action (takeOrder, serve, collect, clear) for the chain.
+ * Same kind as the previous one extends the chain, a different kind restarts it at 1.
+ * Counter and tub trips are neutral: they neither extend nor break a chain, and neither do
+ * fizzles (none of them call this).
  * Returns the chain bonus earned (already added to state.tips), 0 if none.
  */
 function recordAction(state: GameState, kind: ActionKind, events: GameEvent[]): number {
