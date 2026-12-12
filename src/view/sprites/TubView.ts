@@ -1,0 +1,36 @@
+import type Phaser from 'phaser';
+import { TUB_SIZE } from '../geometry';
+import { C, S, textStyle } from '../palette';
+import { EntityView } from './EntityView';
+
+/** The dish tub where dirty dishes are dropped. */
+export class TubView extends EntityView {
+  constructor(scene: Phaser.Scene, pos: { x: number; y: number }) {
+    super(scene, pos.x, pos.y, 10);
+    const { h } = TUB_SIZE;
+    this.addText(0, h / 2 + 18, textStyle(16, S.ink)).setText('Dish tub');
+    this.draw();
+  }
+
+  private draw(): void {
+    const { w, h } = TUB_SIZE;
+    const g = this.g;
+    g.fillStyle(C.tubDark, 1);
+    g.fillRoundedRect(-w / 2, -h / 2 + 6, w, h, 18);
+    g.fillStyle(C.tub, 1);
+    g.fillRoundedRect(-w / 2, -h / 2, w, h, 18);
+    g.fillStyle(0xd7ecf2, 1);
+    g.fillRoundedRect(-w / 2 + 10, -h / 2 + 10, w - 20, h - 26, 12);
+    // Bubbles.
+    g.fillStyle(C.white, 0.9);
+    for (const [x, y, r] of [
+      [-30, -16, 7],
+      [-14, -24, 5],
+      [18, -12, 9],
+      [34, -24, 5],
+      [2, 0, 6],
+    ] as const) {
+      g.fillCircle(x, y, r);
+    }
+  }
+}

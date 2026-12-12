@@ -1,0 +1,392 @@
+import Phaser from 'phaser';
+import { InputMapper } from '../../input/InputMapper';
+import { canSeat } from '../../input/hitTest';
+import {
+  TICK_MS,
+  applyCommand,
+  createInitialState,
+  tick,
+  type Command,
+  type GameEvent,
+  type GameState,
+  type PartyId,
+  type Target,
+} from '../../sim';
+import { buildFixture } from '../fixture';
+import { bounce, flash, floatText, popup, puff, shake, tapRipple } from '../fx';
+import { COUNTER_SIZE, TUB_SIZE, partyHomePos, tableSize, targetPos } from '../geometry';
+import { Hud } from '../Hud';
+import { C, S, textStyle } from '../palette';
+import type { EntityView } from '../sprites/EntityView';
+import { KitchenView } from '../sprites/KitchenView';
+import { PartyView } from '../sprites/PartyView';
+import { QueueView } from '../sprites/QueueView';
+import { ServerView } from '../sprites/ServerView';
+import { TableView } from '../sprites/TableView';
+import { TubView } from '../sprites/TubView';
+
+export interface ShiftData {
+  seed: number;
+  /** Dev-only frozen fixture variant (0 = a real shift). */
+  fixture?: number;
+  /** Dev-only: loop sample effects over the fixture. */
+  demoFx?: boolean;
+}
+
+/** Longest frame we simulate in one go (avoids a burst of ticks after a tab switch). */
+const MAX_FRAME_MS = 250;
+const DEV = import.meta.env.DEV;
+
+const REJECT_TEXT: Partial<Record<string, string>> = {
+  queueFull: 'Queue full!',
+  tableTooSmall: 'Too small',
+  tableNotFree: 'Not ready yet',
+};
+
+const FIZZLE_TEXT: Record<string, string> = {
+  nothingToDo: 'Nothing to do',
+  handsFull: 'Hands full',
+  wrongDish: 'Wrong dish',
+  nothingToPickUp: 'Nothing ready',
+};
+
+/**
+ * One shift. Owns the GameState, advances it with a fixed-timestep accumulator, and
+ * draws it every frame. The view never mutates state: input goes through applyCommand.
+ */
+export class ShiftScene extends Phaser.Scene {
+  private state!: GameState;
+  private seed = 0;
+  private frozen = false;
+  private paused = false;
+  private ending = false;
+  private accMs = 0;
+  private viewMs = 0;
+
+  private mapper!: InputMapper;
+  private hud!: Hud;
+  private seatHint!: Phaser.GameObjects.Text;
+  private server!: ServerView;
+  private kitchen!: KitchenView;
+  private tub!: TubView;
+  private queue!: QueueView;
+  private tables = new Map<string, TableView>();
+  private parties = new Map<PartyId, PartyView>();
+
+  constructor() {
+    super('Shift');
+  }
+
+  init(data: ShiftData): void {
+    this.seed = data.seed;
+    this.frozen = !!data.fixture;
+    this.state = data.fixture
+      ? buildFixture(data.fixture)
+      : createInitialState({ seed: data.seed });
+    this.paused = false;
+    this.ending = false;
+    this.accMs = 0;
+    this.viewMs = 0;
+    this.tables = new Map();
+    this.parties = new Map();
+    if (DEV)
+      console.info(
+        `[kiki] shift start seed=${data.seed}${data.fixture ? ` fixture=${data.fixture}` : ''}`,
+      );
+  }
+
+  create(data: ShiftData): void {
+    const s = this.state;
+    this.drawRoom();
+
+    for (const tl of s.layout.tables) this.tables.set(tl.id, new TableView(this, tl));
+    this.kitchen = new KitchenView(this, s.layout.counter.pos);
+    this.tub = new TubView(this, s.layout.tub.pos);
+    this.queue = new QueueView(this);
+    this.server = new ServerView(this, s.server.pos);
+    // Parties already present at start (fixtures) appear in place; later ones walk in.
+    for (const p of s.parties) this.parties.set(p.id, new PartyView(this, partyHomePos(s, p)));
+    this.hud = new Hud(this);
+    this.seatHint = this.add
+      .text(480, 684, 'Tap a glowing table to seat them', textStyle(20, '#3f8f68'))
+      .setOrigin(0.5)
+      .setDepth(85)
+      .setVisible(false);
+
+    this.mapper = new InputMapper(this, () => this.state, {
+      issue: (cmd) => this.issue(cmd),
+      onUi: (a) => {
+        if (a === 'togglePause' && !this.ending) this.paused = !this.paused;
+      },
+      isBlocked: () => this.paused || this.ending || this.state.phase === 'ended',
+      onTap: (x, y, hit) => tapRipple(this, x, y, hit ? C.marker : C.inkSoft),
+    });
+
+    if (this.frozen) {
+      // Show the selection highlight in the fixture too.
+      const firstHurried = s.parties.find((p) => p.status === 'inLine' && p.type === 'hurried');
+      if (firstHurried) this.mapper.selection = firstHurried.id;
+      this.add
+        .text(1270, 712, `FIXTURE ${data.fixture} (frozen, dev only)`, textStyle(14, S.inkSoft))
+        .setOrigin(1, 1)
+        .setDepth(90);
+    }
+
+    this.sync(0);
+    if (this.frozen && data.demoFx) {
+      // Fire every sample effect at once, in slow motion, so a screenshot can catch them.
+      this.tweens.timeScale = 0.06;
+      this.demoEffects();
+    }
+  }
+
+  update(_time: number, delta: number): void {
+    const dt = Math.min(delta, MAX_FRAME_MS);
+    this.viewMs += dt;
+    if (!this.frozen && !this.paused && this.state.phase === 'playing') {
+      this.accMs += dt;
+      const events: GameEvent[] = [];
+      while (this.accMs >= TICK_MS) {
+        events.push(...tick(this.state, TICK_MS));
+        this.accMs -= TICK_MS;
+      }
+      this.handleEvents(events);
+    }
+    this.sync(dt);
+  }
+
+  /** Send a command to the sim and play the effects of its events. */
+  private issue(cmd: Command): void {
+    const events = applyCommand(this.state, cmd);
+    if (DEV) console.info('[kiki] command', JSON.stringify(cmd), '->', JSON.stringify(events));
+    this.handleEvents(events);
+  }
+
+  // ---------------------------------------------------------------- rendering
+
+  private drawRoom(): void {
+    const g = this.add.graphics().setDepth(0);
+    const { width, height, door, lineSlots } = this.state.layout;
+    g.fillStyle(C.floor, 1);
+    g.fillRect(0, 0, width, height);
+    g.lineStyle(2, C.floorLine, 1);
+    for (let x = 0; x <= width; x += 80) g.lineBetween(x, 0, x, height);
+    for (let y = 40; y <= height; y += 80) g.lineBetween(0, y, width, y);
+
+    // Kitchen corner tiles.
+    g.fillStyle(0xefe6dc, 1);
+    g.fillRect(900, 64, 380, 200);
+    g.lineStyle(1, 0xdccfc2, 1);
+    for (let x = 900; x <= 1280; x += 32) g.lineBetween(x, 64, x, 264);
+    for (let y = 64; y <= 264; y += 32) g.lineBetween(900, y, 1280, y);
+
+    // Waiting rug along the line slots.
+    const first = lineSlots[0] ?? { x: 110, y: 160 };
+    const last = lineSlots[lineSlots.length - 1] ?? first;
+    g.fillStyle(0xf3c9b4, 0.6);
+    g.fillRoundedRect(first.x - 82, first.y - 78, 164, last.y - first.y + 150, 26);
+    g.lineStyle(3, 0xe9a98c, 0.7);
+    g.strokeRoundedRect(first.x - 74, first.y - 70, 148, last.y - first.y + 134, 22);
+    this.add
+      .text(first.x, last.y + 70 + 14, 'Waiting', textStyle(15, S.inkSoft))
+      .setOrigin(0.5)
+      .setDepth(1);
+
+    // Door.
+    g.fillStyle(C.wallDark, 1);
+    g.fillRoundedRect(door.x - 44, door.y - 30, 88, 80, 10);
+    g.fillStyle(0xa8723f, 1);
+    g.fillRoundedRect(door.x - 36, door.y - 22, 72, 72, 8);
+    g.fillStyle(C.gold, 1);
+    g.fillCircle(door.x + 22, door.y + 14, 4);
+    this.add
+      .text(door.x + 76, door.y + 10, 'Door', textStyle(15, S.inkSoft))
+      .setOrigin(0.5)
+      .setDepth(1);
+  }
+
+  private sync(dtMs: number): void {
+    const s = this.state;
+    const t = this.viewMs;
+    this.mapper.validate(s);
+    const selected = s.parties.find((p) => p.id === this.mapper.selection) ?? null;
+    this.seatHint.setVisible(!!selected);
+
+    for (const table of s.tables) {
+      const seatable = !!selected && canSeat(s, selected.id, table.id);
+      this.tables.get(table.id)?.update({ table, seatable, dimmed: !!selected && !seatable }, t);
+    }
+
+    const alive = new Set<PartyId>();
+    for (const party of s.parties) {
+      alive.add(party.id);
+      let view = this.parties.get(party.id);
+      if (!view) {
+        view = new PartyView(this, s.layout.door);
+        this.parties.set(party.id, view);
+      }
+      const table = party.tableId ? s.tables.find((x) => x.id === party.tableId) : undefined;
+      view.update(
+        {
+          party,
+          home: partyHomePos(s, party),
+          tableCapacity: table?.capacity ?? null,
+          maxHearts: s.balance.maxHearts,
+          selected: party.id === this.mapper.selection,
+        },
+        dtMs,
+        t,
+      );
+    }
+    for (const [id, view] of this.parties) {
+      if (alive.has(id)) continue;
+      // Left normally (paid): fade out where they sat.
+      this.parties.delete(id);
+      this.tweens.add({
+        targets: view.root,
+        alpha: 0,
+        y: view.y - 20,
+        duration: 400,
+        onComplete: () => view.destroy(),
+      });
+    }
+
+    this.kitchen.update(s.kitchen, s.balance.cookMs, t);
+    this.server.update(s.server, s.balance.handsCapacity, dtMs, t);
+    this.queue.update(s, { x: this.server.x, y: this.server.y }, t);
+    this.hud.update(s, this.paused);
+  }
+
+  // ---------------------------------------------------------------- events
+
+  private targetView(target: Target): EntityView | undefined {
+    if (target.kind === 'table') return this.tables.get(target.tableId);
+    return target.kind === 'counter' ? this.kitchen : this.tub;
+  }
+
+  private targetSize(target: Target): { w: number; h: number } {
+    if (target.kind === 'table') {
+      const tl = this.state.layout.tables.find((t) => t.id === target.tableId);
+      return tableSize(tl?.capacity ?? 2);
+    }
+    return target.kind === 'counter' ? COUNTER_SIZE : TUB_SIZE;
+  }
+
+  private tablePos(tableId: string): { x: number; y: number } {
+    return targetPos(this.state, { kind: 'table', tableId });
+  }
+
+  private handleEvents(events: GameEvent[]): void {
+    for (const e of events) {
+      switch (e.type) {
+        case 'tipEarned': {
+          const p = this.tablePos(e.tableId);
+          floatText(this, p.x, p.y - 30, `+$${e.amount}`);
+          if (e.chainBonus > 0)
+            floatText(this, p.x, p.y + 6, `+$${e.chainBonus} chain`, S.chain, 22, 220);
+          break;
+        }
+        case 'chainIncreased':
+          if (e.count >= 2) popup(this, this.server.x, this.server.y - 80, `Chain ×${e.count}!`);
+          break;
+        case 'partyWalkedOut': {
+          const view = this.parties.get(e.partyId);
+          const at = view
+            ? { x: view.x, y: view.y }
+            : e.tableId
+              ? this.tablePos(e.tableId)
+              : this.state.layout.door;
+          puff(this, at.x, at.y);
+          view?.destroy();
+          this.parties.delete(e.partyId);
+          break;
+        }
+        case 'actionFizzled': {
+          const view = this.targetView(e.target);
+          if (view) shake(this, view.fx);
+          const p = targetPos(this.state, e.target);
+          const sz = this.targetSize(e.target);
+          flash(this, p.x, p.y, sz.w + 16, sz.h + 16);
+          floatText(
+            this,
+            this.server.x,
+            this.server.y - 50,
+            FIZZLE_TEXT[e.reason] ?? '?',
+            S.danger,
+            20,
+          );
+          break;
+        }
+        case 'commandRejected':
+          this.onRejected(e.command, e.reason);
+          break;
+        case 'orderTaken':
+        case 'foodServed':
+        case 'tableCleared': {
+          const v = this.tables.get(e.tableId);
+          if (v) bounce(this, v.fx);
+          break;
+        }
+        case 'ordersDropped':
+        case 'foodReady':
+          bounce(this, this.kitchen.fx);
+          break;
+        case 'dishesDropped':
+          bounce(this, this.tub.fx);
+          break;
+        case 'shiftEnded':
+          this.ending = true;
+          this.time.delayedCall(1200, () =>
+            this.scene.start('Summary', {
+              tips: e.tips,
+              goal: e.goal,
+              stats: e.stats,
+              seed: this.seed,
+            }),
+          );
+          break;
+        default:
+          break;
+      }
+    }
+  }
+
+  private onRejected(cmd: Command, reason: string): void {
+    const text = REJECT_TEXT[reason];
+    if (cmd.type === 'seat') {
+      const pv = this.parties.get(cmd.partyId);
+      if (pv) bounce(this, pv.fx);
+      const tv = this.tables.get(cmd.tableId);
+      if (tv) bounce(this, tv.fx);
+      const p = this.tablePos(cmd.tableId);
+      if (text) floatText(this, p.x, p.y - 20, text, S.inkSoft, 20);
+      return;
+    }
+    bounce(this, this.server.fx);
+    if (cmd.type === 'interact' && reason !== 'queueFull') {
+      const v = this.targetView(cmd.target);
+      if (v) bounce(this, v.fx);
+    }
+    if (text) floatText(this, this.server.x, this.server.y - 50, text, S.inkSoft, 20);
+  }
+
+  /** Dev-only: play one of each effect over a fixture so they can be eyeballed. */
+  private demoEffects(): void {
+    const samples: GameEvent[][] = [
+      [
+        { type: 'tipEarned', partyId: 5, tableId: 't4', amount: 12, chainBonus: 2 },
+        { type: 'chainIncreased', kind: 'collect', count: 3 },
+      ],
+      [{ type: 'partyWalkedOut', partyId: 6, tableId: null }],
+      [{ type: 'actionFizzled', target: { kind: 'table', tableId: 't2' }, reason: 'handsFull' }],
+      [
+        {
+          type: 'commandRejected',
+          command: { type: 'seat', partyId: 2, tableId: 't1' },
+          reason: 'tableTooSmall',
+        },
+      ],
+    ];
+    this.handleEvents(samples.flat());
+  }
+}
