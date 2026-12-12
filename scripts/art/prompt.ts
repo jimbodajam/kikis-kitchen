@@ -27,6 +27,8 @@ export const BACKDROP_TEXT: Record<Backdrop, string> = {
 export interface PromptOptions {
   /** Style reference sprites will be attached (API) or uploaded (web app). */
   hasStyleRefs: boolean;
+  /** The approved hero sprite will be attached (API) or uploaded (web app). */
+  hasCharacterRef?: boolean;
   /** Default: transparent (API). Ignored for opaque tiles. */
   backdrop?: Backdrop;
 }
@@ -40,10 +42,10 @@ export function buildPrompt(asset: ArtAsset, opts: PromptOptions): string {
         'sprites exactly, so this asset looks like part of the same game. Do not copy their subjects.',
     );
   }
-  if (asset.refs.includes('hero')) {
+  if (opts.hasCharacterRef && asset.refs.includes('character')) {
     parts.push(
-      'The attached character reference photos show the real person the server character is ' +
-        'based on. Use them only for her likeness; draw her entirely in the art style.',
+      'The attached character reference sprite shows the cafe server. Draw exactly the same ' +
+        'character: the same face, hair, eye colour, freckles and outfit, now in the pose described.',
     );
   }
   parts.push(VIEW_TEXT[asset.view]);

@@ -6,7 +6,14 @@ import { describe, expect, it } from 'vitest';
 import { estimateCost, parseGenArgs } from './args';
 import { loadApiKey, parseDotEnv } from './env';
 import { renderGallery } from './gallery';
-import { ASSETS, SPRITE_RULES, STYLE_GUIDE, TILE_RULES, findAsset } from './manifest';
+import {
+  ASSETS,
+  HERO_DESCRIPTION,
+  SPRITE_RULES,
+  STYLE_GUIDE,
+  TILE_RULES,
+  findAsset,
+} from './manifest';
 import { validatePicks } from './picks';
 import { floodRemoveBackground, hasTransparency, processSprite } from './process';
 import { buildPrompt } from './prompt';
@@ -26,11 +33,15 @@ describe('manifest', () => {
     }
   });
 
-  it('only hero assets use the private hero photos', () => {
+  it('the hero is an original character: no photos, and her poses follow hero-idle', () => {
     for (const a of ASSETS) {
-      const isHero = a.id.startsWith('hero-');
-      expect(a.refs.includes('hero')).toBe(isHero);
+      expect(a.subject).not.toMatch(/photo|likeness|real person/i);
+      // Every hero pose except the one that defines her uses the character reference.
+      expect(a.refs.includes('character')).toBe(a.id.startsWith('hero-') && a.id !== 'hero-idle');
     }
+    expect(HERO_DESCRIPTION).toMatch(/blonde/);
+    expect(HERO_DESCRIPTION).toMatch(/blue eyes/);
+    expect(asset('hero-idle').subject).toContain(HERO_DESCRIPTION);
   });
 
   it('has a probe set to lock the style first', () => {
@@ -57,10 +68,16 @@ describe('buildPrompt', () => {
     );
   });
 
-  it('explains the hero photos are for likeness only', () => {
-    const p = buildPrompt(asset('hero-idle'), { hasStyleRefs: false });
-    expect(p).toContain('character reference photos');
-    expect(p).toContain('only for her likeness');
+  it('asks hero poses to match the character reference only when one exists', () => {
+    const withRef = buildPrompt(asset('hero-carry'), { hasStyleRefs: true, hasCharacterRef: true });
+    expect(withRef).toContain('attached character reference sprite');
+    expect(withRef).toContain('Draw exactly the same character');
+    expect(buildPrompt(asset('hero-carry'), { hasStyleRefs: true })).not.toContain(
+      'character reference',
+    );
+    expect(
+      buildPrompt(asset('hero-idle'), { hasStyleRefs: true, hasCharacterRef: true }),
+    ).not.toContain('character reference');
   });
 
   it('uses tile rules, not sprite rules, for the floor', () => {
@@ -219,20 +236,28 @@ describe('manual route', () => {
     expect(nextVariant(['v01.png', 'v01.json', 'v04.png', 'notes.txt'])).toBe('v05');
   });
 
-  it('lists the reference images to upload and warns about missing hero photos', () => {
-    const text = manualInstructions(asset('hero-idle'), {
+  it('lists the reference images to upload, and says to promote hero-idle first', () => {
+    const before = manualInstructions(asset('hero-carry'), {
       styleRefs: ['table-2.png'],
-      heroRefs: [],
+      characterRefs: [],
       backdrop: 'green',
     });
-    expect(text).toContain('art/reference/style/table-2.png');
-    expect(text).toContain('Add 2–4 photos of her');
-    expect(text).toContain('npm run art:import -- hero-idle');
-    expect(text).toContain('ask for 2:3');
+    expect(before).toContain('art/reference/style/table-2.png');
+    expect(before).toContain('Pick and promote hero-idle first');
+    expect(before).toContain('npm run art:import -- hero-carry');
+    expect(before).toContain('ask for 2:3');
+    const after = manualInstructions(asset('hero-carry'), {
+      styleRefs: ['table-2.png'],
+      characterRefs: ['hero-idle.png'],
+      backdrop: 'green',
+    });
+    expect(after).toContain('art/reference/character/hero-idle.png');
+    expect(after).toContain('Draw exactly the same character');
+    expect(after).not.toContain('promote hero-idle first');
   });
 
   it('art:prompt defaults to green and refuses a transparent backdrop', () => {
-    const dirs = { styleRefs: '/nope', heroRefs: '/nope' };
+    const dirs = { styleRefs: '/nope', characterRefs: '/nope' };
     expect(promptCommand(['table-2'], dirs)).toContain('#00FF00');
     expect(promptCommand(['table-2', '--bg', 'white'], dirs)).toContain('#FFFFFF');
     expect(() => promptCommand(['table-2', '--bg', 'transparent'], dirs)).toThrow(/--bg/);

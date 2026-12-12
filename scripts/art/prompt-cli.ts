@@ -1,8 +1,10 @@
 import { promptCommand } from './manual';
-import { HERO_REFS, STYLE_REFS } from './paths';
+import { CHARACTER_REFS, STYLE_REFS } from './paths';
 
 try {
-  console.log(promptCommand(process.argv.slice(2), { styleRefs: STYLE_REFS, heroRefs: HERO_REFS }));
+  console.log(
+    promptCommand(process.argv.slice(2), { styleRefs: STYLE_REFS, characterRefs: CHARACTER_REFS }),
+  );
 } catch (err) {
   console.error(err instanceof Error ? err.message : err);
   console.error(

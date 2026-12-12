@@ -26,21 +26,23 @@ export function nextVariant(existingFiles: string[]): string {
 /** Copy-paste instructions for one asset in the web app. Pure. */
 export function manualInstructions(
   asset: ArtAsset,
-  opts: { styleRefs: string[]; heroRefs: string[]; backdrop: Backdrop },
+  opts: { styleRefs: string[]; characterRefs: string[]; backdrop: Backdrop },
 ): string {
   const uploads: string[] = [];
   if (asset.refs.includes('style')) {
     uploads.push(...opts.styleRefs.map((f) => `art/reference/style/${f}`));
   }
-  if (asset.refs.includes('hero')) {
-    uploads.push(...opts.heroRefs.map((f) => `art/reference/private/hero/${f}`));
+  if (asset.refs.includes('character')) {
+    uploads.push(...opts.characterRefs.map((f) => `art/reference/character/${f}`));
   }
   const lines = [
     `=== ${asset.id} ===`,
     `Aspect ratio: ask for ${asset.aspect}${asset.size === '2K' ? ' at high resolution' : ''}.`,
   ];
-  if (asset.refs.includes('hero') && opts.heroRefs.length === 0) {
-    lines.push('! Add 2–4 photos of her to art/reference/private/hero/ and upload them with this.');
+  if (asset.refs.includes('character') && opts.characterRefs.length === 0) {
+    lines.push(
+      '! Pick and promote hero-idle first (npm run art:process -- --promote), so she looks the same in every pose.',
+    );
   }
   lines.push(
     uploads.length
@@ -51,7 +53,8 @@ export function manualInstructions(
   lines.push('-'.repeat(60));
   lines.push(
     buildPrompt(asset, {
-      hasStyleRefs: uploads.length > 0 && opts.styleRefs.length > 0,
+      hasStyleRefs: asset.refs.includes('style') && opts.styleRefs.length > 0,
+      hasCharacterRef: asset.refs.includes('character') && opts.characterRefs.length > 0,
       backdrop: opts.backdrop,
     }),
   );
@@ -70,7 +73,7 @@ const listImages = (dir: string) =>
 /** art:prompt: parse args (reuses art:gen selection) plus --bg. */
 export function promptCommand(
   argv: string[],
-  dirs: { styleRefs: string; heroRefs: string },
+  dirs: { styleRefs: string; characterRefs: string },
 ): string {
   const rest: string[] = [];
   let backdrop: Backdrop = 'green';
@@ -85,8 +88,10 @@ export function promptCommand(
   }
   const { assets } = parseGenArgs(rest);
   const styleRefs = listImages(dirs.styleRefs);
-  const heroRefs = listImages(dirs.heroRefs);
-  return assets.map((a) => manualInstructions(a, { styleRefs, heroRefs, backdrop })).join('\n\n');
+  const characterRefs = listImages(dirs.characterRefs);
+  return assets
+    .map((a) => manualInstructions(a, { styleRefs, characterRefs, backdrop }))
+    .join('\n\n');
 }
 
 /**

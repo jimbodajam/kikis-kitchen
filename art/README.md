@@ -15,12 +15,18 @@ written style guide, the camera, and one entry per asset (subject, aspect ratio,
 
    Or set `GEMINI_API_KEY` as an environment variable. The scripts never print it.
 
-3. For the hero (the server character): put 2–4 clear photos of her face and hair in
-   `art/reference/private/hero/` (`.jpg`, `.png` or `.webp`). This folder is **git-ignored**:
-   the photos never go to GitHub. They are only sent to Google's API with hero requests.
+You don't need this for the free route (see below).
 
-> The processed hero sprites in `public/assets/sprites/` **are** committed and deployed, so
-> they'll be visible on the public GitHub Pages site once the game uses them.
+## The server character
+
+She's an original character, deliberately **not** based on anyone's photo: a cute young woman
+with wavy golden-blonde hair, big bright blue eyes, rosy cheeks and freckles, in a sage-green
+apron. Her description is `HERO_DESCRIPTION` in the manifest; edit it to change her look.
+
+`hero-idle` (in the probe set) defines her. Once it's picked and promoted, it becomes the
+**character reference** (`art/reference/character/`) attached to all her other poses
+(`hero-portrait`, `hero-carry`, `hero-notepad`), so she's the same person in every one.
+Those poses are skipped until then.
 
 ## Workflow
 
@@ -48,8 +54,9 @@ npm run art:process -- --promote
 ```
 
 This trims and resizes each pick into `public/assets/sprites/<id>.png` (plus `index.json`).
-`--promote` also copies the picked non-hero probes into `art/reference/style/`. From then on
-they're attached to every request as style references, so the rest of the set matches them.
+`--promote` also copies the picked probes into the reference folders: `hero-idle` into
+`art/reference/character/`, the rest into `art/reference/style/`. From then on they're attached
+to every request, so the rest of the set matches them.
 
 **Step 4: generate the rest.**
 
@@ -62,7 +69,7 @@ Existing variants are skipped (`--force` regenerates them). Repeat steps 2–3.
 ## Free route: the Gemini web app
 
 The web app is free and great for exploring the style by conversation ("warmer", "thicker
-lines", "more like her"). It can't produce transparency, so we ask for a flat green backdrop
+lines", "cuter"). It can't produce transparency, so we ask for a flat green backdrop
 that `art:process` keys out, including removing green spill from the outline.
 
 1. Print a ready-to-paste prompt, plus which reference images to upload with it:
@@ -90,7 +97,7 @@ Check whether your downloads carry a visible watermark: the web app may add one 
 | ------------------------------------------------------------------------------------------ | ------------------------------------------- |
 | `npm run art:gen -- <ids...> \| --group <g> \| --all [--variants N] [--dry-run] [--force]` | Generate variants                           |
 | `npm run art:gallery`                                                                      | Rebuild `art/raw/gallery.html`              |
-| `npm run art:process [-- --promote]`                                                       | Picks → game sprites (and style references) |
+| `npm run art:process [-- --promote]`                                                       | Picks → game sprites (and reference images) |
 | `npm run art:prompt -- <ids...> \| --group <g> \| --all [--bg green\|magenta\|white]`      | Print a copy-paste prompt for the web app   |
 | `npm run art:import -- <id> "<file>" [more...]`                                            | Import downloaded images as new variants    |
 
@@ -98,13 +105,13 @@ Groups: `probe`, `furniture`, `food`, `customer`, `hero`, `ui`.
 
 ## Folders
 
-| Path                          | In git? | Contents                                                         |
-| ----------------------------- | ------- | ---------------------------------------------------------------- |
-| `art/raw/`                    | no      | Every generated variant, with a JSON sidecar of the exact prompt |
-| `art/reference/private/hero/` | no      | Photos of her, used for likeness only                            |
-| `art/reference/style/`        | yes     | Approved sprites used as style references                        |
-| `art/picks.json`              | yes     | Which variant was chosen for each asset                          |
-| `public/assets/sprites/`      | yes     | Final game sprites                                               |
+| Path                       | In git? | Contents                                                         |
+| -------------------------- | ------- | ---------------------------------------------------------------- |
+| `art/raw/`                 | no      | Every generated variant, with a JSON sidecar of the exact prompt |
+| `art/reference/character/` | yes     | The approved hero-idle sprite, so her poses all match            |
+| `art/reference/style/`     | yes     | Approved sprites used as style references                        |
+| `art/picks.json`           | yes     | Which variant was chosen for each asset                          |
+| `public/assets/sprites/`   | yes     | Final game sprites                                               |
 
 The style guide is written in words, based on reference images the user shared. Those
 reference images came from existing games and are deliberately **not** sent to the model. Our

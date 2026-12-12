@@ -16,7 +16,7 @@ import { estimateCost, parseGenArgs } from './args';
 import { loadApiKey } from './env';
 import { writeGallery } from './gallery';
 import { type ArtAsset, MODEL, type RefSet } from './manifest';
-import { ENV_LOCAL, HERO_REFS, RAW, STYLE_REFS } from './paths';
+import { CHARACTER_REFS, ENV_LOCAL, RAW, STYLE_REFS } from './paths';
 import { buildPrompt } from './prompt';
 
 interface RefImage {
@@ -46,7 +46,7 @@ function loadRefs(dir: string, max: number): RefImage[] {
 }
 
 /** Nano Banana 3 takes up to 10 object/style images and 4 character images. */
-const REF_LIMIT: Record<RefSet, number> = { style: 6, hero: 4 };
+const REF_LIMIT: Record<RefSet, number> = { style: 6, character: 2 };
 
 function variantName(n: number): string {
   return `v${String(n).padStart(2, '0')}`;
@@ -72,14 +72,14 @@ async function main(): Promise<void> {
   const args = parseGenArgs(process.argv.slice(2));
   const refs: Record<RefSet, RefImage[]> = {
     style: loadRefs(STYLE_REFS, REF_LIMIT.style),
-    hero: loadRefs(HERO_REFS, REF_LIMIT.hero),
+    character: loadRefs(CHARACTER_REFS, REF_LIMIT.character),
   };
 
   const jobs: { asset: ArtAsset; variant: string }[] = [];
   for (const asset of args.assets) {
-    if (asset.refs.includes('hero') && refs.hero.length === 0) {
+    if (asset.refs.includes('character') && refs.character.length === 0) {
       console.warn(
-        `! ${asset.id}: skipped, no hero photos in art/reference/private/hero/ (see art/README.md)`,
+        `! ${asset.id}: skipped until hero-idle is picked and promoted (npm run art:process -- --promote)`,
       );
       continue;
     }
@@ -93,14 +93,19 @@ async function main(): Promise<void> {
   const assetsInJobs = [...new Set(jobs.map((j) => j.asset))];
   console.log(
     `${jobs.length} image(s) to generate for ${assetsInJobs.length} asset(s); ` +
-      `style refs: ${refs.style.length}, hero refs: ${refs.hero.length}; ` +
+      `style refs: ${refs.style.length}, character refs: ${refs.character.length}; ` +
       `estimated cost ~$${estimateCost(jobs.map((j) => j.asset)).toFixed(2)} (list-price estimate)`,
   );
 
   if (args.dryRun) {
     for (const asset of assetsInJobs) {
       console.log(`\n=== ${asset.id} (${asset.aspect}, ${asset.size}) ===`);
-      console.log(buildPrompt(asset, { hasStyleRefs: refs.style.length > 0 }));
+      console.log(
+        buildPrompt(asset, {
+          hasStyleRefs: refs.style.length > 0,
+          hasCharacterRef: refs.character.length > 0,
+        }),
+      );
     }
     console.log('\nDry run: nothing was sent to the API.');
     return;
@@ -126,7 +131,10 @@ async function main(): Promise<void> {
       const { asset, variant } = job;
       const label = `${asset.id}/${variant}`;
       const used = asset.refs.flatMap((set) => refs[set].map((r) => ({ set, ...r })));
-      const prompt = buildPrompt(asset, { hasStyleRefs: refs.style.length > 0 });
+      const prompt = buildPrompt(asset, {
+        hasStyleRefs: refs.style.length > 0,
+        hasCharacterRef: refs.character.length > 0,
+      });
       try {
         const interaction = await withRetry(
           () =>

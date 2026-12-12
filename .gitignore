@@ -8,8 +8,7 @@ playwright-report/
 .vite/
 .claude/worktrees/
 
-# Art pipeline: raw generations and private reference photos never leave this machine
+# Art pipeline: raw generations stay on this machine
 art/raw/
-art/reference/private/
 .env.local
 .env

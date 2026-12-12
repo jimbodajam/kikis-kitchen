@@ -10,8 +10,13 @@
 export type AspectRatio = '1:1' | '2:3' | '3:2' | '3:4' | '4:3' | '9:16' | '16:9';
 export type ImageSize = '1K' | '2K';
 export type View = 'top34' | 'portrait' | 'icon' | 'tile';
-/** Which reference image sets to attach to the request. */
-export type RefSet = 'style' | 'hero';
+/**
+ * Which reference image sets to attach to the request:
+ * - style: approved sprites (art/reference/style/) so new assets match the look;
+ * - character: the approved hero-idle sprite (art/reference/character/) so every pose of the
+ *   server is the same character.
+ */
+export type RefSet = 'style' | 'character';
 export type Group = 'probe' | 'furniture' | 'food' | 'customer' | 'hero' | 'ui';
 
 export interface ArtAsset {
@@ -60,11 +65,14 @@ export const SPRITE_RULES =
 export const TILE_RULES =
   'Output only the texture. No objects, no text, no vignette, no border. Edges must tile seamlessly.';
 
-const hero = (subject: string) =>
-  'The cafe server, a stylized cartoon version of the woman shown in the character reference ' +
-  'photos. Keep her face shape, skin tone, hairstyle and hair colour recognisable, but drawn in ' +
-  'the art style. She wears a cozy cafe outfit: a sage-green apron over a cream top. ' +
-  subject;
+/** The server: an original character (not based on any real person). */
+export const HERO_DESCRIPTION =
+  'The cafe server: an adorably cute, sweet young woman with wavy golden-blonde hair tied in a ' +
+  'loose ponytail with a few soft strands framing her face, big bright blue eyes, rosy cheeks, ' +
+  'a light dusting of freckles and a warm, cheerful smile. She wears a cozy cafe outfit: a ' +
+  'sage-green apron over a cream top, with a small heart-shaped pin on the apron.';
+
+const hero = (subject: string) => `${HERO_DESCRIPTION} ${subject}`;
 
 /** Small set used to lock the style before generating everything else. */
 const PROBES: ArtAsset[] = [
@@ -110,17 +118,22 @@ const PROBES: ArtAsset[] = [
     aspect: '2:3',
     size: '1K',
     fit: { w: 140, h: 210 },
-    refs: ['style', 'hero'],
+    // This one defines her look; once picked it becomes the character reference.
+    refs: ['style'],
   },
+];
+
+/** Generated after hero-idle is approved and promoted, so she stays the same character. */
+const HERO_POSES: ArtAsset[] = [
   {
     id: 'hero-portrait',
-    group: 'probe',
+    group: 'hero',
     subject: hero('A warm, confident smile, one hand giving a little wave.'),
     view: 'portrait',
     aspect: '3:4',
     size: '2K',
     fit: { w: 600, h: 800 },
-    refs: ['style', 'hero'],
+    refs: ['style', 'character'],
   },
 ];
 
@@ -245,7 +258,7 @@ const FULL_SET: ArtAsset[] = [
     aspect: '2:3',
     size: '1K',
     fit: { w: 140, h: 210 },
-    refs: ['style', 'hero'],
+    refs: ['style', 'character'],
   },
   {
     id: 'hero-notepad',
@@ -255,14 +268,14 @@ const FULL_SET: ArtAsset[] = [
     aspect: '2:3',
     size: '1K',
     fit: { w: 140, h: 210 },
-    refs: ['style', 'hero'],
+    refs: ['style', 'character'],
   },
   icon('icon-heart', 'A plump glossy pink heart.'),
   icon('icon-coin', 'A shiny gold coin.'),
   icon('icon-notepad', 'A small order notepad with a pencil.'),
 ];
 
-export const ASSETS: readonly ArtAsset[] = [...PROBES, ...FULL_SET];
+export const ASSETS: readonly ArtAsset[] = [...PROBES, ...HERO_POSES, ...FULL_SET];
 
 export function findAsset(id: string): ArtAsset | undefined {
   return ASSETS.find((a) => a.id === id);

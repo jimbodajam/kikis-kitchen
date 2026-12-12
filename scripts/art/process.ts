@@ -2,7 +2,9 @@
  * Turn picked variants into game-ready sprites.
  *
  *   npm run art:process                (all picks -> public/assets/sprites/<id>.png + index.json)
- *   npm run art:process -- --promote   (also copy picked non-hero probes to art/reference/style/)
+ *   npm run art:process -- --promote   (also copy picked probes into the reference folders:
+ *                                       hero-idle -> art/reference/character/, the rest ->
+ *                                       art/reference/style/)
  *
  * For each pick: make sure the background is transparent (fallback: flood-remove a flat
  * background colour from the edges if the model returned an opaque image), trim empty
@@ -14,7 +16,7 @@ import { pathToFileURL } from 'node:url';
 import sharp from 'sharp';
 import { ASSETS, type ArtAsset } from './manifest';
 import { readPicks } from './picks';
-import { RAW, SPRITES, STYLE_REFS } from './paths';
+import { CHARACTER_REFS, RAW, SPRITES, STYLE_REFS } from './paths';
 
 export interface RawImage {
   data: Buffer;
@@ -161,12 +163,16 @@ async function main(): Promise<void> {
     console.log(
       `  ${id}: ${picks[id]} -> ${out.width}x${out.height}${out.keyed ? ' (background keyed out)' : ''}`,
     );
-    if (promote && asset.group === 'probe' && !asset.refs.includes('hero')) {
-      mkdirSync(STYLE_REFS, { recursive: true });
-      // A larger copy keeps detail for the model to learn the style from.
+    if (promote && asset.group === 'probe') {
+      // The hero defines the character for her other poses; the rest define the style.
+      // (The hero is kept out of the style set so customers don't all come out blonde.)
+      const isHero = id === 'hero-idle';
+      const dir = isHero ? CHARACTER_REFS : STYLE_REFS;
+      mkdirSync(dir, { recursive: true });
+      // A larger copy keeps detail for the model to learn from.
       const ref = await processSprite(readFileSync(src), { fit: { w: 768, h: 768 } });
-      writeFileSync(join(STYLE_REFS, `${id}.png`), ref.png);
-      console.log(`    promoted to art/reference/style/${id}.png`);
+      writeFileSync(join(dir, `${id}.png`), ref.png);
+      console.log(`    promoted to art/reference/${isHero ? 'character' : 'style'}/${id}.png`);
     }
   }
   writeFileSync(join(SPRITES, 'index.json'), JSON.stringify(index, null, 2) + '\n');

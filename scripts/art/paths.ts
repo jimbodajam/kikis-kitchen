@@ -7,8 +7,8 @@ export const ART = join(ROOT, 'art');
 export const RAW = join(ART, 'raw');
 /** Approved sprites used as style references for later generations (committed). */
 export const STYLE_REFS = join(ART, 'reference', 'style');
-/** Private photos of the real person the hero is based on (git-ignored, never published). */
-export const HERO_REFS = join(ART, 'reference', 'private', 'hero');
+/** The approved hero-idle sprite, attached to every other hero pose (committed). */
+export const CHARACTER_REFS = join(ART, 'reference', 'character');
 /** Which variant was picked for each asset (committed). */
 export const PICKS = join(ART, 'picks.json');
 /** Final, processed sprites the game loads (committed, deployed). */
