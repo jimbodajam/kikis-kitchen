@@ -28,15 +28,16 @@ export class SummaryScene extends Phaser.Scene {
     g.fillRoundedRect(cx - 330, 66, 660, 580, 36);
 
     const reached = data.tips >= data.goal;
+    const ratio = data.tips / Math.max(1, data.goal);
+    const headline = reached
+      ? 'Goal reached, lovely work!'
+      : ratio >= 0.75
+        ? 'So close! Try again?'
+        : ratio >= 0.4
+          ? 'Good shift! You’re getting the hang of it.'
+          : 'Every chef starts somewhere. Another go?';
     this.add.text(cx, 130, 'Shift over!', textStyle(56, S.title)).setOrigin(0.5);
-    this.add
-      .text(
-        cx,
-        196,
-        reached ? 'Goal reached, lovely work!' : 'So close! Try again?',
-        textStyle(26, reached ? S.tip : S.inkSoft),
-      )
-      .setOrigin(0.5);
+    this.add.text(cx, 196, headline, textStyle(26, reached ? S.tip : S.inkSoft)).setOrigin(0.5);
     drawHeart(g, cx - 250, 130, 18, C.heart);
     drawHeart(g, cx + 250, 130, 18, C.heart);
 
