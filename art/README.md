@@ -59,6 +59,31 @@ npm run art:gen -- --all --variants 2
 
 Existing variants are skipped (`--force` regenerates them). Repeat steps 2–3.
 
+## Free route: the Gemini web app
+
+The web app is free and great for exploring the style by conversation ("warmer", "thicker
+lines", "more like her"). It can't produce transparency, so we ask for a flat green backdrop
+that `art:process` keys out, including removing green spill from the outline.
+
+1. Print a ready-to-paste prompt, plus which reference images to upload with it:
+
+   ```powershell
+   npm run art:prompt -- hero-idle
+   ```
+
+   (`--group probe` or `--all` for several; `--bg magenta` or `--bg white` if green clashes.)
+
+2. Paste it into the web app, upload the listed images, and download the results you like.
+3. Bring them into the pipeline as the next variants (`v01`, `v02`, and so on):
+
+   ```powershell
+   npm run art:import -- hero-idle "C:\Users\you\Downloads\image.png"
+   ```
+
+4. Review, pick and process exactly as above. Imported and API images mix freely.
+
+Check whether your downloads carry a visible watermark: the web app may add one on free plans.
+
 ## Commands
 
 | Command                                                                                    | What it does                                |
@@ -66,6 +91,8 @@ Existing variants are skipped (`--force` regenerates them). Repeat steps 2–3.
 | `npm run art:gen -- <ids...> \| --group <g> \| --all [--variants N] [--dry-run] [--force]` | Generate variants                           |
 | `npm run art:gallery`                                                                      | Rebuild `art/raw/gallery.html`              |
 | `npm run art:process [-- --promote]`                                                       | Picks → game sprites (and style references) |
+| `npm run art:prompt -- <ids...> \| --group <g> \| --all [--bg green\|magenta\|white]`      | Print a copy-paste prompt for the web app   |
+| `npm run art:import -- <id> "<file>" [more...]`                                            | Import downloaded images as new variants    |
 
 Groups: `probe`, `furniture`, `food`, `customer`, `hero`, `ui`.
 

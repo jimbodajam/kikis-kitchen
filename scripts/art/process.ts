@@ -67,7 +67,43 @@ export function floodRemoveBackground(img: RawImage, tolerance = 28): RawImage {
     if (p >= w) push(p - w);
     if (p < w * (h - 1)) push(p + w);
   }
+  despillEdges(img, bg as [number, number, number]);
   return img;
+}
+
+/**
+ * Remove colour bleed from a keyed backdrop on the outline: for opaque pixels within two
+ * pixels of the removed background, cap the channel(s) the backdrop boosted (green for a
+ * green screen, red and blue for magenta) at the level of the others. A white backdrop needs
+ * nothing. Mutates img.
+ */
+export function despillEdges(img: RawImage, bg: [number, number, number]): void {
+  const [br, bgG, bb] = bg;
+  const green = bgG > 180 && br < 100 && bb < 100;
+  const magenta = br > 180 && bb > 180 && bgG < 100;
+  if (!green && !magenta) return;
+  const { data, width: w, height: h } = img;
+  const transparent = (x: number, y: number) =>
+    x >= 0 && y >= 0 && x < w && y < h && data[(y * w + x) * 4 + 3] === 0;
+  for (let y = 0; y < h; y++) {
+    for (let x = 0; x < w; x++) {
+      const i = (y * w + x) * 4;
+      if (data[i + 3] === 0) continue;
+      let nearEdge = false;
+      for (let dy = -2; dy <= 2 && !nearEdge; dy++) {
+        for (let dx = -2; dx <= 2 && !nearEdge; dx++) nearEdge = transparent(x + dx, y + dy);
+      }
+      if (!nearEdge) continue;
+      const r = data[i]!;
+      const g = data[i + 1]!;
+      const b = data[i + 2]!;
+      if (green) data[i + 1] = Math.min(g, Math.max(r, b));
+      else {
+        data[i] = Math.min(r, Math.max(g, b));
+        data[i + 2] = Math.min(b, Math.max(g, r));
+      }
+    }
+  }
 }
 
 /** Process one image buffer for an asset. Returns PNG bytes plus the final size. */

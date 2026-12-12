@@ -53,7 +53,7 @@ export const VIEW_TEXT: Record<View, string> = {
 
 export const SPRITE_RULES =
   'Output exactly one isolated game sprite of a single subject, centered and fully in frame with ' +
-  'a small margin, on a fully transparent background. No scenery, no floor, no walls, no text, ' +
+  'a small margin. No scenery, no floor, no walls, no text, ' +
   'no letters, no numbers, no watermark, no border, no frame. At most a very soft, small contact ' +
   'shadow directly beneath the subject.';
 

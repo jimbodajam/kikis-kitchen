@@ -17,7 +17,9 @@
     "typecheck:scripts": "tsc -p scripts/tsconfig.json --noEmit",
     "art:gen": "tsx scripts/art/generate.ts",
     "art:gallery": "tsx scripts/art/gallery.ts",
-    "art:process": "tsx scripts/art/process.ts"
+    "art:process": "tsx scripts/art/process.ts",
+    "art:prompt": "tsx scripts/art/prompt-cli.ts",
+    "art:import": "tsx scripts/art/import-cli.ts"
   },
   "dependencies": {
     "phaser": "^4.3.0"

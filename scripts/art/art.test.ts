@@ -1,4 +1,4 @@
-import { mkdtempSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import sharp from 'sharp';
@@ -10,6 +10,7 @@ import { ASSETS, SPRITE_RULES, STYLE_GUIDE, TILE_RULES, findAsset } from './mani
 import { validatePicks } from './picks';
 import { floodRemoveBackground, hasTransparency, processSprite } from './process';
 import { buildPrompt } from './prompt';
+import { importImages, manualInstructions, nextVariant, promptCommand } from './manual';
 
 const asset = (id: string) => findAsset(id)!;
 
@@ -199,5 +200,108 @@ describe('processSprite', () => {
     expect(img.data[(0 * w + 0) * 4 + 3]).toBe(0); // edge background removed
     expect(img.data[(2 * w + 2) * 4 + 3]).toBe(255); // enclosed centre kept
     expect(hasTransparency(img)).toBe(true);
+  });
+});
+
+describe('manual route', () => {
+  it('asks for a flat green backdrop instead of transparency', () => {
+    const p = buildPrompt(asset('table-2'), { hasStyleRefs: false, backdrop: 'green' });
+    expect(p).toContain('#00FF00');
+    expect(p).toContain(SPRITE_RULES);
+    expect(p).not.toContain('transparent background');
+    expect(buildPrompt(asset('table-2'), { hasStyleRefs: false })).toContain(
+      'fully transparent background',
+    );
+  });
+
+  it('numbers imported variants after the existing ones', () => {
+    expect(nextVariant([])).toBe('v01');
+    expect(nextVariant(['v01.png', 'v01.json', 'v04.png', 'notes.txt'])).toBe('v05');
+  });
+
+  it('lists the reference images to upload and warns about missing hero photos', () => {
+    const text = manualInstructions(asset('hero-idle'), {
+      styleRefs: ['table-2.png'],
+      heroRefs: [],
+      backdrop: 'green',
+    });
+    expect(text).toContain('art/reference/style/table-2.png');
+    expect(text).toContain('Add 2–4 photos of her');
+    expect(text).toContain('npm run art:import -- hero-idle');
+    expect(text).toContain('ask for 2:3');
+  });
+
+  it('art:prompt defaults to green and refuses a transparent backdrop', () => {
+    const dirs = { styleRefs: '/nope', heroRefs: '/nope' };
+    expect(promptCommand(['table-2'], dirs)).toContain('#00FF00');
+    expect(promptCommand(['table-2', '--bg', 'white'], dirs)).toContain('#FFFFFF');
+    expect(() => promptCommand(['table-2', '--bg', 'transparent'], dirs)).toThrow(/--bg/);
+  });
+
+  it('imports downloads as PNG variants with a sidecar', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'kk-import-'));
+    const jpg = join(dir, 'download.jpg');
+    await sharp({ create: { width: 8, height: 8, channels: 3, background: '#00ff00' } })
+      .jpeg()
+      .toFile(jpg);
+    const raw = join(dir, 'raw');
+    expect(await importImages('table-2', [jpg, jpg], raw)).toEqual(['v01', 'v02']);
+    expect(await importImages('table-2', [jpg], raw)).toEqual(['v03']);
+    const meta = JSON.parse(readFileSync(join(raw, 'table-2', 'v03.json'), 'utf8'));
+    expect(meta).toMatchObject({ asset: 'table-2', variant: 'v03', importedFrom: 'download.jpg' });
+    expect((await sharp(join(raw, 'table-2', 'v01.png')).metadata()).format).toBe('png');
+    await expect(importImages('nope', [jpg], raw)).rejects.toThrow(/Unknown asset/);
+    await expect(importImages('table-2', [join(dir, 'missing.png')], raw)).rejects.toThrow(
+      /not found/,
+    );
+  });
+
+  it('keys out a green screen and removes green spill from the outline', async () => {
+    // Green backdrop, a beige square, and a 1px greenish fringe around it (like real spill).
+    const fringe = await sharp({
+      create: {
+        width: 102,
+        height: 102,
+        channels: 4,
+        background: { r: 150, g: 210, b: 120, alpha: 1 },
+      },
+    })
+      .png()
+      .toBuffer();
+    const body = await sharp({
+      create: {
+        width: 100,
+        height: 100,
+        channels: 4,
+        background: { r: 220, g: 190, b: 150, alpha: 1 },
+      },
+    })
+      .png()
+      .toBuffer();
+    const png = await sharp({
+      create: {
+        width: 200,
+        height: 200,
+        channels: 4,
+        background: { r: 0, g: 255, b: 0, alpha: 1 },
+      },
+    })
+      .composite([
+        { input: fringe, left: 49, top: 49 },
+        { input: body, left: 50, top: 50 },
+      ])
+      .png()
+      .toBuffer();
+    const out = await processSprite(png, { fit: { w: 500, h: 500 } });
+    expect(out.keyed).toBe(true);
+    expect([out.width, out.height]).toEqual([102, 102]);
+    const { data, info } = await sharp(out.png).raw().toBuffer({ resolveWithObject: true });
+    const px = (x: number, y: number) => {
+      const i = (y * info.width + x) * info.channels;
+      return [data[i]!, data[i + 1]!, data[i + 2]!] as const;
+    };
+    const [r, g, b] = px(0, 51); // the fringe pixel on the left edge
+    expect(g).toBeLessThanOrEqual(Math.max(r, b)); // no longer green-tinted
+    expect(px(51, 51)).toEqual([220, 190, 150]); // the middle is untouched
   });
 });
