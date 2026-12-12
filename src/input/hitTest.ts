@@ -71,7 +71,10 @@ export function canSeat(state: GameState, partyId: PartyId, tableId: TableId): b
  * - With a party selected, tap a table: send `seat`. If it fits, the selection clears; if
  *   not, the sim rejects it (the view bounces) and the selection stays so you can retry.
  * - With a party selected, tap anything else: cancel the selection only.
- * - No selection: tap a table, the counter or the tub to send `interact`.
+ * - No selection, tap a FREE table: seat the first party in line that fits (the natural
+ *   "tap the table to seat them" gesture). If none fits, try the front party so the sim
+ *   rejects it with visible feedback. If nobody is waiting, do nothing (no pointless walk).
+ * - No selection: tap any other table, the counter or the tub to send `interact`.
  * - HUD buttons work regardless and keep the selection.
  */
 export function mapTap(state: GameState, selection: PartyId | null, hit: Hit | null): TapResult {
@@ -102,6 +105,17 @@ export function mapTap(state: GameState, selection: PartyId | null, hit: Hit | n
   }
 
   if (!hit) return { commands: [], selection: null, ui: [] };
+
+  if (hit.kind === 'table' && state.tables.find((t) => t.id === hit.tableId)?.status === 'free') {
+    const line = partiesInLine(state);
+    const party = line.find((p) => canSeat(state, p.id, hit.tableId)) ?? line[0];
+    return {
+      commands: party ? [{ type: 'seat', partyId: party.id, tableId: hit.tableId }] : [],
+      selection: null,
+      ui: [],
+    };
+  }
+
   const target =
     hit.kind === 'table' ? { kind: 'table' as const, tableId: hit.tableId } : { kind: hit.kind };
   return { commands: [{ type: 'interact', target }], selection: null, ui: [] };

@@ -72,6 +72,45 @@ describe('mapTap', () => {
     expect(mapTap(s, null, null)).toEqual({ commands: [], selection: null, ui: [] });
   });
 
+  it('tapping a free table with no selection seats the first waiting party that fits', () => {
+    const s = fx(); // line: 1 (size 2), 2 (size 3), 6 (size 1)
+    const t3 = s.tables.find((t) => t.id === 't3')!;
+    t3.status = 'free';
+    expect(mapTap(s, null, { kind: 'table', tableId: 't3' })).toEqual({
+      commands: [{ type: 'seat', partyId: 1, tableId: 't3' }],
+      selection: null,
+      ui: [],
+    });
+    // With the front party gone, a 2-seat table skips party 2 (size 3) for party 6 (size 1).
+    const t1 = s.tables.find((t) => t.id === 't1')!;
+    t1.status = 'free';
+    t1.partyId = null;
+    s.parties.find((p) => p.id === 1)!.status = 'reading';
+    expect(mapTap(s, null, { kind: 'table', tableId: 't1' }).commands).toEqual([
+      { type: 'seat', partyId: 6, tableId: 't1' },
+    ]);
+  });
+
+  it('tapping a free table when nobody fits tries the front party (sim gives feedback)', () => {
+    const s = fx();
+    for (const p of s.parties) if (p.status === 'inLine') p.size = 4;
+    const t1 = s.tables.find((t) => t.id === 't1')!;
+    t1.status = 'free';
+    t1.partyId = null;
+    expect(mapTap(s, null, { kind: 'table', tableId: 't1' }).commands).toEqual([
+      { type: 'seat', partyId: 1, tableId: 't1' },
+    ]);
+  });
+
+  it('tapping a free table with nobody waiting does nothing (no pointless walk)', () => {
+    const s = createInitialState({ seed: 1 });
+    expect(mapTap(s, null, { kind: 'table', tableId: 't1' })).toEqual({
+      commands: [],
+      selection: null,
+      ui: [],
+    });
+  });
+
   it('selects a party in line, and tapping it again deselects', () => {
     const s = fx();
     const r = mapTap(s, null, { kind: 'party', partyId: 2 });
