@@ -139,6 +139,8 @@ describe('balance', () => {
     avgTips: number;
     avgServed: number;
     avgWalkouts: number;
+    /** Seeds (of 20) that reached the goal. */
+    reached: number;
   }
   /** Summary over 20 seeds. Run with BALANCE_REPORT=1 to print it. */
   function survey(name: string, mkBot: (seed: number) => Bot, balance = DEFAULT_BALANCE): Survey {
@@ -156,6 +158,7 @@ describe('balance', () => {
       avgTips: avg((s) => s.tips),
       avgServed: avg((s) => s.stats.partiesServed),
       avgWalkouts: avg((s) => s.stats.walkouts),
+      reached: tips.filter((x) => x >= goal).length,
     };
     const proc = (globalThis as { process?: NodeLikeProcess }).process;
     if (proc?.env.BALANCE_REPORT) {
@@ -179,10 +182,11 @@ describe('balance', () => {
     expect(r.avgTips).toBeLessThan(32);
   });
 
-  it('a struggling beginner gets close to the goal, with few walkouts', () => {
+  it('a struggling beginner reaches the goal about half the time, with few walkouts', () => {
     const r = survey('beginner', (seed) => beginnerBot(seed));
-    expect(r.medianTips).toBeGreaterThanOrEqual(r.goal * 0.7);
-    expect(r.medianTips).toBeLessThanOrEqual(r.goal * 1.0);
+    // A gift game: a first-timer should sometimes win, but not every time.
+    expect(r.reached).toBeGreaterThanOrEqual(6);
+    expect(r.reached).toBeLessThanOrEqual(14);
     expect(r.avgWalkouts).toBeLessThanOrEqual(3);
   });
 

@@ -11,7 +11,7 @@ import type { Balance } from '../sim/types';
 export const DEFAULT_BALANCE: Balance = {
   shiftLengthMs: 180_000,
   closingMaxMs: 60_000,
-  tipsGoal: 120,
+  tipsGoal: 105,
   maxHearts: 5,
   heartDrainPerSec: {
     inLine: 1 / 18,
