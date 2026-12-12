@@ -21,6 +21,10 @@ export class BootScene extends Phaser.Scene {
       } satisfies ShiftData);
       return;
     }
+    if (opts.scene === 'shift') {
+      this.scene.start('Shift', { seed: opts.seed ?? randomSeed() } satisfies ShiftData);
+      return;
+    }
     if (opts.scene === 'summary') {
       this.scene.start('Summary', {
         tips: 134,

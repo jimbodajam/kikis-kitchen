@@ -1,4 +1,5 @@
 import Phaser from 'phaser';
+import { installDebugHook, type DebugHookHandle } from '../../debug';
 import { InputMapper } from '../../input/InputMapper';
 import { canSeat } from '../../input/hitTest';
 import {
@@ -62,6 +63,9 @@ export class ShiftScene extends Phaser.Scene {
   private ending = false;
   private accMs = 0;
   private viewMs = 0;
+  /** Real-time multiplier (debug hook / tests). 0 = only advance() moves time. */
+  private timeScale = 1;
+  private debug: DebugHookHandle | null = null;
 
   private mapper!: InputMapper;
   private hud!: Hud;
@@ -87,6 +91,7 @@ export class ShiftScene extends Phaser.Scene {
     this.ending = false;
     this.accMs = 0;
     this.viewMs = 0;
+    this.timeScale = 1;
     this.tables = new Map();
     this.parties = new Map();
     if (DEV)
@@ -114,7 +119,7 @@ export class ShiftScene extends Phaser.Scene {
       .setVisible(false);
 
     this.mapper = new InputMapper(this, () => this.state, {
-      issue: (cmd) => this.issue(cmd),
+      issue: (cmd) => this.debug?.recordEvents(this.issue(cmd)),
       onUi: (a) => {
         if (a === 'togglePause' && !this.ending) this.paused = !this.paused;
       },
@@ -132,6 +137,21 @@ export class ShiftScene extends Phaser.Scene {
         .setDepth(90);
     }
 
+    if (!this.frozen) {
+      this.debug = installDebugHook({
+        getState: () => this.state,
+        issue: (cmd) => this.issue(cmd),
+        advance: (ms) => this.advance(ms),
+        setTimeScale: (n) => {
+          this.timeScale = n;
+        },
+      });
+      this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
+        this.debug?.uninstall();
+        this.debug = null;
+      });
+    }
+
     this.sync(0);
     if (this.frozen && data.demoFx) {
       // Fire every sample effect at once, in slow motion, so a screenshot can catch them.
@@ -144,22 +164,37 @@ export class ShiftScene extends Phaser.Scene {
     const dt = Math.min(delta, MAX_FRAME_MS);
     this.viewMs += dt;
     if (!this.frozen && !this.paused && this.state.phase === 'playing') {
-      this.accMs += dt;
+      this.accMs += dt * this.timeScale;
       const events: GameEvent[] = [];
-      while (this.accMs >= TICK_MS) {
+      while (this.accMs >= TICK_MS && this.state.phase === 'playing') {
         events.push(...tick(this.state, TICK_MS));
         this.accMs -= TICK_MS;
       }
+      this.debug?.recordEvents(events);
       this.handleEvents(events);
     }
     this.sync(dt);
   }
 
   /** Send a command to the sim and play the effects of its events. */
-  private issue(cmd: Command): void {
+  private issue(cmd: Command): GameEvent[] {
     const events = applyCommand(this.state, cmd);
     if (DEV) console.info('[kiki] command', JSON.stringify(cmd), '->', JSON.stringify(events));
     this.handleEvents(events);
+    return events;
+  }
+
+  /** Synchronously step the sim (debug hook / tests). */
+  private advance(ms: number): GameEvent[] {
+    const events: GameEvent[] = [];
+    let left = ms;
+    while (left > 0 && this.state.phase === 'playing') {
+      const step = Math.min(TICK_MS, left);
+      events.push(...tick(this.state, step));
+      left -= step;
+    }
+    this.handleEvents(events);
+    return events;
   }
 
   // ---------------------------------------------------------------- rendering
@@ -375,7 +410,7 @@ export class ShiftScene extends Phaser.Scene {
     const samples: GameEvent[][] = [
       [
         { type: 'tipEarned', partyId: 5, tableId: 't4', amount: 12, chainBonus: 2 },
-        { type: 'chainIncreased', kind: 'collect', count: 3 },
+        { type: 'chainIncreased', kind: 'collect', count: 3, bonus: 2 },
       ],
       [{ type: 'partyWalkedOut', partyId: 6, tableId: null }],
       [{ type: 'actionFizzled', target: { kind: 'table', tableId: 't2' }, reason: 'handsFull' }],

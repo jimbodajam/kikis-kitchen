@@ -36,14 +36,9 @@ test('page loads with a canvas and no errors', async ({ page }, testInfo) => {
 test.describe('gameplay via window.__kiki', () => {
   test('seat, order, cook, serve, eat, collect earns tips', async ({ page }, testInfo) => {
     const errors = trackErrors(page);
-    await page.goto('/?seed=1');
+    await page.goto('/?seed=1&scene=shift');
     await page.locator('#game canvas').waitFor();
-
-    const hasHook = await page
-      .waitForFunction(() => window.__kiki !== undefined, undefined, { timeout: 5_000 })
-      .then(() => true)
-      .catch(() => false);
-    test.skip(!hasHook, 'window.__kiki is not installed yet (debug hook not wired into the scene)');
+    await page.waitForFunction(() => window.__kiki !== undefined, undefined, { timeout: 10_000 });
 
     // Pause real time so only advance() moves the sim: fully deterministic.
     await page.evaluate(() => window.__kiki!.setTimeScale(0));
