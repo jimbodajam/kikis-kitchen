@@ -378,3 +378,12 @@ describe('enclosed green gaps', () => {
     expect(alpha(10, 50)).toBe(255); // the frame is kept
   });
 });
+
+describe('camera', () => {
+  it('asks for a straight-on 3/4 view, never isometric', () => {
+    const p = buildPrompt(asset('table-2'), { hasStyleRefs: false });
+    expect(p).toContain('straight-on three-quarter');
+    expect(p).toContain('NOT isometric');
+    expect(asset('table-4').subject).toContain('facing in towards the table');
+  });
+});

@@ -48,9 +48,11 @@ export const STYLE_GUIDE = [
 
 export const VIEW_TEXT: Record<View, string> = {
   top34:
-    'Camera: three-quarter top-down view, as in a cozy restaurant management game. Looking down ' +
-    'at about 45 degrees, so table tops and people’s faces are both visible. Soft, consistent ' +
-    'light from the top-left.',
+    'Camera: straight-on three-quarter top-down view, as in a classic cozy restaurant management ' +
+    'game. The camera faces the scene head-on and looks down at about 45 degrees, so table tops ' +
+    'and people’s faces are both visible. NOT isometric and NOT diagonal: furniture is square to ' +
+    'the screen, with its front edge running perfectly horizontal and its sides vertical. People ' +
+    'face the viewer unless the subject says otherwise. Soft, consistent light from the top-left.',
   portrait: 'Camera: a straight-on, waist-up character portrait at eye level.',
   icon: 'A simple game UI icon, front view, with a bold, instantly readable silhouette.',
   tile: 'A straight top-down, seamlessly tileable texture that fills the whole image edge to edge.',
@@ -80,8 +82,9 @@ const PROBES: ArtAsset[] = [
     id: 'table-2',
     group: 'probe',
     subject:
-      'A small square wooden cafe table for two, honey-coloured wood, with a matching wooden chair ' +
-      'on the left and on the right side. The table top is empty.',
+      'A small square wooden cafe table for two, honey-coloured wood, seen straight-on. One ' +
+      'matching wooden chair on the left side and one on the right side, both side-on to the ' +
+      'viewer and facing in towards the table. The table top is empty.',
     view: 'top34',
     aspect: '4:3',
     size: '1K',
@@ -176,8 +179,9 @@ const FULL_SET: ArtAsset[] = [
     id: 'table-4',
     group: 'furniture',
     subject:
-      'A rectangular wooden cafe table for four, honey-coloured wood, with two matching wooden ' +
-      'chairs on the left and two on the right side. The table top is empty.',
+      'A rectangular wooden cafe table for four, honey-coloured wood, seen straight-on, wider ' +
+      'than it is deep. Two matching wooden chairs on the left side and two on the right side, ' +
+      'side-on to the viewer and facing in towards the table. The table top is empty.',
     view: 'top34',
     aspect: '16:9',
     size: '1K',
