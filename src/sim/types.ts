@@ -160,6 +160,7 @@ export type GameEvent =
   | { type: 'foodPickedUp'; orderId: OrderId; tableId: TableId }
   | { type: 'foodServed'; partyId: PartyId; tableId: TableId }
   | { type: 'partyReadyToPay'; partyId: PartyId; tableId: TableId }
+  /** amount is the base tip; chainBonus is extra on top (both already in state.tips). */
   | {
       type: 'tipEarned';
       partyId: PartyId;
@@ -167,7 +168,8 @@ export type GameEvent =
       amount: number;
       chainBonus: number;
     }
-  | { type: 'chainIncreased'; kind: ActionKind; count: number }
+  /** bonus: tips added by this chain step (already included in state.tips). */
+  | { type: 'chainIncreased'; kind: ActionKind; count: number; bonus: number }
   | { type: 'partyWalkedOut'; partyId: PartyId; tableId: TableId | null }
   | { type: 'tableCleared'; tableId: TableId }
   | { type: 'dishesDropped'; count: number }
