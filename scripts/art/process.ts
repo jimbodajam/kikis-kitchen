@@ -69,8 +69,31 @@ export function floodRemoveBackground(img: RawImage, tolerance = 28): RawImage {
     if (p >= w) push(p - w);
     if (p < w * (h - 1)) push(p + w);
   }
+  removeEnclosedChroma(img, bg as [number, number, number]);
   despillEdges(img, bg as [number, number, number]);
   return img;
+}
+
+/**
+ * The flood fill only reaches backdrop connected to the edge. With a chroma backdrop (green
+ * or magenta) the backdrop also shows through enclosed gaps, like between chair slats, and in
+ * shadowed darker shades. Nothing in the cafe palette is that saturated, so clear every pixel
+ * dominated by the backdrop's channel(s). A white backdrop is left alone (white can be in the
+ * subject). Mutates img.
+ */
+export function removeEnclosedChroma(img: RawImage, bg: [number, number, number]): void {
+  const [br, bgG, bb] = bg;
+  const green = bgG > 180 && br < 100 && bb < 100;
+  const magenta = br > 180 && bb > 180 && bgG < 100;
+  if (!green && !magenta) return;
+  const { data } = img;
+  for (let i = 0; i < data.length; i += 4) {
+    const r = data[i]!;
+    const g = data[i + 1]!;
+    const b = data[i + 2]!;
+    const dominance = green ? g - Math.max(r, b) : Math.min(r, b) - g;
+    if (dominance > 60) data[i + 3] = 0;
+  }
 }
 
 /**

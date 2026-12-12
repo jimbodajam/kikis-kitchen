@@ -330,3 +330,51 @@ describe('manual route', () => {
     expect(px(51, 51)).toEqual([220, 190, 150]); // the middle is untouched
   });
 });
+
+describe('enclosed green gaps', () => {
+  it('removes green that shows through holes inside the subject, not just around it', async () => {
+    // A brown frame (like chair slats) with a green hole in the middle, on a green backdrop.
+    const frame = await sharp({
+      create: {
+        width: 100,
+        height: 100,
+        channels: 4,
+        background: { r: 170, g: 110, b: 60, alpha: 1 },
+      },
+    })
+      .composite([
+        {
+          input: await sharp({
+            create: {
+              width: 40,
+              height: 40,
+              channels: 4,
+              background: { r: 20, g: 200, b: 20, alpha: 1 },
+            },
+          })
+            .png()
+            .toBuffer(),
+          left: 30,
+          top: 30,
+        },
+      ])
+      .png()
+      .toBuffer();
+    const png = await sharp({
+      create: {
+        width: 200,
+        height: 200,
+        channels: 4,
+        background: { r: 16, g: 238, b: 16, alpha: 1 },
+      },
+    })
+      .composite([{ input: frame, left: 50, top: 50 }])
+      .png()
+      .toBuffer();
+    const out = await processSprite(png, { fit: { w: 500, h: 500 } });
+    const { data, info } = await sharp(out.png).raw().toBuffer({ resolveWithObject: true });
+    const alpha = (x: number, y: number) => data[(y * info.width + x) * info.channels + 3];
+    expect(alpha(50, 50)).toBe(0); // the hole is now transparent
+    expect(alpha(10, 50)).toBe(255); // the frame is kept
+  });
+});
