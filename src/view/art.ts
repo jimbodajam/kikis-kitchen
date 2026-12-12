@@ -45,3 +45,86 @@ export function customerArt(scene: Phaser.Scene, type: string): string[] {
   const ofType = loaded.filter((id) => id.startsWith(`customer-${type}-`));
   return (ofType.length ? ofType : loaded).map(artKey);
 }
+
+// ------------------------------------------------------------------------ one shared scale
+//
+// Every sprite is sized from the height of a standing person, so people, furniture and
+// props all match. Proportions are a little stylized (furniture slightly small, people
+// slightly big) so the people stay readable, but they come from one place.
+
+/** On-screen height of a standing person (customers and the server). */
+export const PERSON_H = 120;
+
+/** Display heights relative to a person, by sprite. */
+export const ART_HEIGHT = {
+  door: 1.15 * PERSON_H,
+  counter: 1.1 * PERSON_H,
+  'dish-tub': 0.5 * PERSON_H,
+} as const;
+
+/** Floor planks: shown at this fraction of their stored size. */
+export const FLOOR_TILE_SCALE = 0.3;
+
+/** Seated customers show head to hips: this top fraction of their sprite. */
+export const SEATED_SHOW = 0.55;
+
+/**
+ * Table sprites, measured from the images (fractions of the sprite's width and height):
+ * `top` is the centre of the table top, which sits at the table's layout position, and
+ * `seats` are the chair seats, in seat order. `height` makes a chair back about 55% of a
+ * person's height.
+ */
+export const TABLE_ART = {
+  2: {
+    id: 'table-2',
+    height: 0.55 * PERSON_H,
+    top: 0.15,
+    seats: [
+      [0.15, 0.52],
+      [0.85, 0.52],
+    ],
+  },
+  4: {
+    id: 'table-4',
+    height: (0.55 / 0.88) * PERSON_H,
+    top: 0.25,
+    seats: [
+      [0.18, 0.37],
+      [0.82, 0.37],
+      [0.12, 0.55],
+      [0.88, 0.55],
+    ],
+  },
+} as const;
+
+export function tableArtSpec(capacity: number): (typeof TABLE_ART)[2 | 4] {
+  return TABLE_ART[capacity <= 2 ? 2 : 4];
+}
+
+/** Display size of an art texture scaled to a height. */
+export function artSize(
+  scene: Phaser.Scene,
+  key: string,
+  height: number,
+): { w: number; h: number; scale: number } {
+  const src = scene.textures.get(key).getSourceImage();
+  const scale = height / src.height;
+  return { w: src.width * scale, h: height, scale };
+}
+
+/** Chair seats relative to the table position, when the table is drawn with art. */
+export function seatOffsets(
+  scene: Phaser.Scene,
+  capacity: number,
+): { x: number; y: number }[] | null {
+  const spec = tableArtSpec(capacity);
+  const key = art(scene, spec.id);
+  if (!key) return null;
+  const { w, h } = artSize(scene, key, spec.height);
+  return spec.seats.map(([fx, fy]) => ({ x: (fx - 0.5) * w, y: (fy - spec.top) * h }));
+}
+
+/** Where members of a standing party go (a single row, so parties don't overlap in line). */
+export function standingOffsets(size: number): { x: number; y: number }[] {
+  return Array.from({ length: size }, (_, i) => ({ x: (i - (size - 1) / 2) * 30, y: 0 }));
+}

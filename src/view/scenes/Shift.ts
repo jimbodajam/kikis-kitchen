@@ -22,7 +22,7 @@ import { Hud } from '../Hud';
 import { IntroCard } from '../IntroCard';
 import { Prefs } from '../prefs';
 import { C, S, textStyle } from '../palette';
-import { art } from '../art';
+import { ART_HEIGHT, FLOOR_TILE_SCALE, art, artSize } from '../art';
 import type { EntityView } from '../sprites/EntityView';
 import { KitchenView } from '../sprites/KitchenView';
 import { PartyView } from '../sprites/PartyView';
@@ -265,7 +265,7 @@ export class ShiftScene extends Phaser.Scene {
       this.add
         .tileSprite(0, 0, width, height, floor)
         .setOrigin(0)
-        .setTileScale(0.5)
+        .setTileScale(FLOOR_TILE_SCALE)
         .setDepth(-1)
         // Faded into the cream background so labels, bubbles and people stay readable.
         .setAlpha(0.45);
@@ -292,16 +292,18 @@ export class ShiftScene extends Phaser.Scene {
     g.lineStyle(3, 0xe9a98c, 0.7);
     g.strokeRoundedRect(first.x - 74, first.y - 70, 148, last.y - first.y + 134, 22);
     this.add
-      .text(first.x, last.y + 70 + 14, 'Waiting', textStyle(15, S.inkSoft))
+      // Above the rug: the door sits at its bottom end.
+      .text(first.x, first.y - 90, 'Waiting', textStyle(15, S.inkSoft))
       .setOrigin(0.5)
       .setDepth(1);
 
     // Door.
     const doorArt = art(this, 'door');
     if (doorArt) {
+      const d = artSize(this, doorArt, ART_HEIGHT.door);
       this.add
-        .image(door.x, door.y + 62, doorArt)
-        .setScale(0.5)
+        .image(door.x, height - 4, doorArt)
+        .setScale(d.scale)
         .setOrigin(0.5, 1)
         .setDepth(1);
     } else {

@@ -4,7 +4,7 @@ import { COUNTER_SIZE } from '../geometry';
 import { C, S, drawPlate, textStyle } from '../palette';
 import { EntityView } from './EntityView';
 import { drawGlow } from './glow';
-import { art } from '../art';
+import { ART_HEIGHT, art, artSize } from '../art';
 
 export interface KitchenViewInput {
   kitchen: Kitchen;
@@ -34,7 +34,7 @@ export class KitchenView extends EntityView {
     const { w, h } = COUNTER_SIZE;
     const key = art(scene, 'counter');
     this.hasArt = key !== null;
-    if (key) this.addSprite(key, 0, 6, 0.56);
+    if (key) this.addSprite(key, 0, 6, artSize(scene, key, ART_HEIGHT.counter).scale, 0.56);
     const title = this.addText(-w / 2, -h / 2 - 24, textStyle(20, S.ink));
     title.setText('Kitchen').setOrigin(0, 0.5);
     for (let i = 0; i < 3; i++)

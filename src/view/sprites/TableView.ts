@@ -5,16 +5,7 @@ import { dirtyBubble, drawBubble } from '../icons';
 import { C, S, drawDishStack, textStyle } from '../palette';
 import { drawGlow } from './glow';
 import { EntityView } from './EntityView';
-import { art } from '../art';
-
-/**
- * How each table sprite is placed: display width (so its chairs land on chairOffsets) and
- * the vertical origin (so the table top's centre sits at the table position).
- */
-const TABLE_ART = {
-  2: { id: 'table-2', width: 214, originY: 0.22 },
-  4: { id: 'table-4', width: 272, originY: 0.25 },
-} as const;
+import { art, artSize, tableArtSpec } from '../art';
 
 export interface TableViewInput {
   table: Table;
@@ -46,12 +37,12 @@ export class TableView extends EntityView {
     this.seats = this.addText(0, h / 2 + 22, textStyle(14, S.inkSoft));
     this.seats.setText(`${layout.capacity} seats`);
     this.bubbleText = this.addText(0, 0, textStyle(22, S.ink));
-    const spec = TABLE_ART[layout.capacity <= 2 ? 2 : 4];
+    const spec = tableArtSpec(layout.capacity);
     const key = art(scene, spec.id);
     if (key) {
-      this.sprite = this.addSprite(key, 0, 0, 1, spec.originY);
-      this.sprite.setScale(spec.width / this.sprite.width);
-      this.seats.setY(this.sprite.displayHeight * (1 - spec.originY) + 12);
+      this.sprite = this.addSprite(key, 0, 0, artSize(scene, key, spec.height).scale, spec.top);
+      this.seats.setY(this.sprite.displayHeight * (1 - spec.top) + 12);
+      this.label.setFontSize(14);
     }
   }
 
@@ -63,9 +54,10 @@ export class TableView extends EntityView {
     const u = this.under;
     u.clear();
     // With art, glows wrap the whole sprite (chairs and legs too).
-    const gw = this.sprite ? this.sprite.displayWidth - 8 : w + 84;
-    const gh = this.sprite ? this.sprite.displayHeight + 20 : h + 40;
-    const gy = this.sprite ? this.sprite.displayHeight * (0.5 - this.sprite.originY) : 0;
+    // With art the glow also covers the people at the table, whose heads rise above it.
+    const gw = this.sprite ? this.sprite.displayWidth + 40 : w + 84;
+    const gh = this.sprite ? this.sprite.displayHeight + 60 : h + 40;
+    const gy = this.sprite ? this.sprite.displayHeight * (0.5 - this.sprite.originY) - 20 : 0;
 
     if (actionable && !seatable) drawGlow(u, gw, gh, timeMs, 26, 0, gy);
     if (seatable) {
@@ -97,11 +89,17 @@ export class TableView extends EntityView {
     }
 
     if (table.status === 'dirty') {
-      drawDishStack(g, -w / 6, 6, 17);
-      drawDishStack(g, w / 5, 2, 14);
-      g.fillStyle(C.dirtyDark, 0.5);
-      g.fillCircle(w / 2 - 18, -h / 2 + 16, 3);
-      g.fillCircle(-w / 2 + 20, h / 2 - 14, 2.5);
+      if (this.sprite) {
+        // Sized to the drawn table top.
+        drawDishStack(g, -14, 2, 10);
+        drawDishStack(g, 14, -1, 8);
+      } else {
+        drawDishStack(g, -w / 6, 6, 17);
+        drawDishStack(g, w / 5, 2, 14);
+        g.fillStyle(C.dirtyDark, 0.5);
+        g.fillCircle(w / 2 - 18, -h / 2 + 16, 3);
+        g.fillCircle(-w / 2 + 20, h / 2 - 14, 2.5);
+      }
     }
 
     this.bubbleText.setVisible(false);

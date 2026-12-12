@@ -4,9 +4,12 @@ import { tableNumber } from '../coach';
 import { drawIcon } from '../icons';
 import { C, S, drawDishStack, drawPlate, textStyle } from '../palette';
 import { EntityView } from './EntityView';
-import { art } from '../art';
+import { PERSON_H, art } from '../art';
 
 const HAND_X = 36;
+/** With art: feet below the server's position, and hands at waist height. */
+const FEET_Y = 40;
+const ART_HAND_Y = -14;
 
 /** The server: body, one slot per hand, and a ticket-count badge. */
 export class ServerView extends EntityView {
@@ -17,7 +20,10 @@ export class ServerView extends EntityView {
   constructor(scene: Phaser.Scene, start: { x: number; y: number }) {
     super(scene, start.x, start.y, 40);
     const key = art(scene, 'hero-idle');
-    if (key) this.sprite = this.addSprite(key, 0, 28, 0.5, 1);
+    if (key) {
+      this.sprite = this.addSprite(key, 0, FEET_Y, 1, 1);
+      this.sprite.setScale(PERSON_H / this.sprite.frame.height);
+    }
     this.ticketText = this.addText(30, -34, textStyle(16, S.ink));
     this.handLabels = [
       this.addText(-HAND_X, 24, textStyle(15, S.white)),
@@ -42,33 +48,40 @@ export class ServerView extends EntityView {
 
     this.under.clear();
     this.under.fillStyle(0x000000, 0.15);
-    this.under.fillEllipse(0, 26, 50, 14);
-    this.sprite?.setY(28 + bob);
+    this.under.fillEllipse(
+      0,
+      this.sprite ? FEET_Y : 26,
+      this.sprite ? 40 : 50,
+      this.sprite ? 11 : 14,
+    );
+    this.sprite?.setY(FEET_Y + bob);
     // Lean slightly into the walk.
     this.sprite?.setRotation(moving ? Math.sign(server.pos.x - nx) * 0.05 : 0);
 
-    // Hand slots.
+    // Hand slots (at waist height when drawn with art).
+    const hy = (this.sprite ? ART_HAND_Y : 6) + bob;
     for (let i = 0; i < Math.max(2, handsCapacity); i++) {
       const hx = i === 0 ? -HAND_X : HAND_X;
       const item: HandItem | undefined = server.hands[i];
       g.fillStyle(C.white, 0.85);
-      g.fillCircle(hx, 6 + bob, 19);
+      const hr = this.sprite ? 14 : 19;
+      g.fillCircle(hx, hy, hr);
       g.lineStyle(2, C.server, 0.5);
-      g.strokeCircle(hx, 6 + bob, 19);
+      g.strokeCircle(hx, hy, hr);
       const label = this.handLabels[i];
-      if (item?.kind === 'dish') drawPlate(g, hx, 6 + bob, 14, true);
-      else if (item?.kind === 'dirty') drawDishStack(g, hx, 10 + bob, 12);
+      if (item?.kind === 'dish') drawPlate(g, hx, hy, hr - 4, true);
+      else if (item?.kind === 'dirty') drawDishStack(g, hx, hy + 4, this.sprite ? 10 : 12);
       if (label) {
         // A tag under each carried item says where it goes: the table number, or the tub.
         const t = item?.kind === 'dish' ? `T${tableNumber(item.tableId)}` : item ? 'Tub' : '';
         label
           .setText(t)
-          .setPosition(hx, 34 + bob)
+          .setPosition(hx, hy + 28)
           .setVisible(t !== '');
         if (t) {
           const tw = label.width + 12;
           g.fillStyle(item?.kind === 'dish' ? C.marker : C.tubDark, 1);
-          g.fillRoundedRect(hx - tw / 2, 34 + bob - 11, tw, 22, 11);
+          g.fillRoundedRect(hx - tw / 2, hy + 17, tw, 22, 11);
         }
       }
     }

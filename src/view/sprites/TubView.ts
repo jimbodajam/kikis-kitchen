@@ -3,7 +3,7 @@ import { TUB_SIZE } from '../geometry';
 import { C, S, textStyle } from '../palette';
 import { EntityView } from './EntityView';
 import { drawGlow } from './glow';
-import { art } from '../art';
+import { ART_HEIGHT, art, artSize } from '../art';
 
 /** The dish tub where dirty dishes are dropped. Glows when the server carries some. */
 export class TubView extends EntityView {
@@ -16,7 +16,7 @@ export class TubView extends EntityView {
     this.addText(0, h / 2 + 18, textStyle(18, S.ink)).setText('Dish tub');
     const key = art(scene, 'dish-tub');
     this.hasArt = key !== null;
-    if (key) this.addSprite(key, 0, 4, 0.5);
+    if (key) this.addSprite(key, 0, 8, artSize(scene, key, ART_HEIGHT['dish-tub']).scale);
     this.chip = this.addText(0, -h / 2 - 24, textStyle(18, S.white)).setText('Drop dishes → tap!');
     this.update(false, 0);
   }
