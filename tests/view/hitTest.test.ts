@@ -173,3 +173,49 @@ describe('mapTap', () => {
     });
   });
 });
+
+describe('help and hints buttons', () => {
+  it('hit-test and map to UI actions, keeping the selection', () => {
+    const s = buildFixture(1);
+    expect(hitTest(s, HUD_BUTTONS.help.x, HUD_BUTTONS.help.y)).toEqual({
+      kind: 'button',
+      id: 'help',
+    });
+    expect(hitTest(s, HUD_BUTTONS.hints.x, HUD_BUTTONS.hints.y)).toEqual({
+      kind: 'button',
+      id: 'hints',
+    });
+    expect(mapTap(s, 1, { kind: 'button', id: 'help' })).toEqual({
+      commands: [],
+      selection: 1,
+      ui: ['openHelp'],
+    });
+    expect(mapTap(s, null, { kind: 'button', id: 'hints' })).toEqual({
+      commands: [],
+      selection: null,
+      ui: ['toggleHints'],
+    });
+  });
+
+  it('do not overlap each other or the counter', () => {
+    const s = buildFixture(1);
+    const ids = Object.keys(HUD_BUTTONS) as (keyof typeof HUD_BUTTONS)[];
+    for (const a of ids) {
+      for (const b of ids) {
+        if (a >= b) continue;
+        const A = HUD_BUTTONS[a];
+        const B = HUD_BUTTONS[b];
+        const overlap =
+          Math.abs(A.x - B.x) < (A.w + B.w) / 2 && Math.abs(A.y - B.y) < (A.h + B.h) / 2;
+        expect(overlap, `${a} vs ${b}`).toBe(false);
+      }
+      const r = HUD_BUTTONS[a];
+      expect(r.w).toBeGreaterThanOrEqual(48);
+      expect(r.h).toBeGreaterThanOrEqual(48);
+    }
+    // The kitchen's top edge stays tappable below the buttons.
+    expect(hitTest(s, s.layout.counter.pos.x, s.layout.counter.pos.y - 60)).toEqual({
+      kind: 'counter',
+    });
+  });
+});

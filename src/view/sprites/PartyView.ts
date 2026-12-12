@@ -1,6 +1,7 @@
 import type Phaser from 'phaser';
 import type { Party, Vec2 } from '../../sim';
 import { chairOffsets, clusterOffsets, tableSize } from '../geometry';
+import { drawBubble, partyBubble } from '../icons';
 import { C, S, drawHearts, drawPlate, textStyle } from '../palette';
 import { EntityView } from './EntityView';
 
@@ -12,6 +13,8 @@ export interface PartyViewInput {
   tableCapacity: number | null;
   maxHearts: number;
   selected: boolean;
+  /** The server holds this party's dish, so a tap would serve it. */
+  canServe: boolean;
 }
 
 /** Walking speed of parties between the door, the line and their table (view only). */
@@ -23,11 +26,11 @@ export class PartyView extends EntityView {
 
   constructor(scene: Phaser.Scene, start: Vec2) {
     super(scene, start.x, start.y, 20);
-    this.bubbleText = this.addText(0, 0, textStyle(24, S.ink));
+    this.bubbleText = this.addText(0, 0, textStyle(22, S.ink));
   }
 
   update(input: PartyViewInput, dtMs: number, timeMs: number): void {
-    const { party, home, tableCapacity, maxHearts, selected } = input;
+    const { party, home, tableCapacity, maxHearts, selected, canServe } = input;
 
     // Walk toward home at a steady pace.
     const dx = home.x - this.root.x;
@@ -87,69 +90,12 @@ export class PartyView extends EntityView {
     if (seated) {
       const { w, h } = tableSize(tableCapacity ?? 2);
       heartsY = -h / 2 - 24;
-      bubble = { x: w / 2 + 28, y: -h / 2 - 34 };
+      bubble = { x: w / 2 - 8, y: -h / 2 - 40 };
     }
     drawHearts(g, 0, heartsY, party.hearts, maxHearts);
 
     this.bubbleText.setVisible(false);
-    if (bubble) this.drawBubble(bubble, party.status, timeMs);
-  }
-
-  private drawBubble(at: Vec2, status: Party['status'], timeMs: number): void {
-    let text = '';
-    let color: string = S.ink;
-    let icon: 'plate' | null = null;
-    let urgent = false;
-    switch (status) {
-      case 'reading':
-        text = '…';
-        color = S.inkSoft;
-        break;
-      case 'readyToOrder':
-        text = '!';
-        color = S.danger;
-        urgent = true;
-        break;
-      case 'waitingForFood':
-        icon = 'plate';
-        break;
-      case 'readyToPay':
-        text = '$';
-        color = S.tip;
-        urgent = true;
-        break;
-      default:
-        return;
-    }
-    const g = this.g;
-    const pop = urgent ? 1 + 0.06 * Math.sin(timeMs / 130) : 1;
-    const bw = 46 * pop;
-    const bh = 40 * pop;
-    g.fillStyle(0x000000, 0.1);
-    g.fillRoundedRect(at.x - bw / 2 + 2, at.y - bh / 2 + 3, bw, bh, 14);
-    g.fillStyle(C.white, 1);
-    g.fillTriangle(
-      at.x - 12,
-      at.y + bh / 2 - 4,
-      at.x - 2,
-      at.y + bh / 2 - 4,
-      at.x - 18,
-      at.y + bh / 2 + 10,
-    );
-    g.fillRoundedRect(at.x - bw / 2, at.y - bh / 2, bw, bh, 14);
-    g.lineStyle(2, urgent ? C.current : C.floorLine, 1);
-    g.strokeRoundedRect(at.x - bw / 2, at.y - bh / 2, bw, bh, 14);
-    if (icon === 'plate') {
-      drawPlate(g, at.x, at.y + 2, 13, false);
-      g.lineStyle(2, C.inkSoft, 1);
-      g.lineBetween(at.x - 17, at.y - 9, at.x - 17, at.y + 9);
-      g.lineBetween(at.x + 17, at.y - 9, at.x + 17, at.y + 9);
-    } else {
-      this.bubbleText
-        .setText(text)
-        .setColor(color)
-        .setPosition(at.x, at.y - 1)
-        .setVisible(true);
-    }
+    const spec = bubble ? partyBubble(party.status, canServe) : null;
+    if (bubble && spec) drawBubble(g, this.bubbleText, bubble, spec, timeMs);
   }
 }

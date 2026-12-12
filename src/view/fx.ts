@@ -143,3 +143,35 @@ export function tapRipple(
     onComplete: () => c.destroy(),
   });
 }
+
+/** A friendly two-line banner that slides in at the top of the room, holds, then leaves. */
+export function banner(scene: Phaser.Scene, title: string, sub: string, holdMs = 3200): void {
+  const g = scene.add.graphics();
+  const w = 720;
+  const h = 104;
+  g.fillStyle(0x000000, 0.14);
+  g.fillRoundedRect(-w / 2 + 3, -h / 2 + 6, w, h, 28);
+  g.fillStyle(C.white, 0.98);
+  g.fillRoundedRect(-w / 2, -h / 2, w, h, 28);
+  g.lineStyle(4, C.gold, 1);
+  g.strokeRoundedRect(-w / 2, -h / 2, w, h, 28);
+  const t1 = scene.add.text(0, -18, title, textStyle(36, S.title)).setOrigin(0.5);
+  const t2 = scene.add.text(0, 24, sub, textStyle(22, S.ink)).setOrigin(0.5);
+  const c = scene.add.container(640, -80, [g, t1, t2]).setDepth(FX_DEPTH + 5);
+  scene.tweens.add({
+    targets: c,
+    y: 130,
+    duration: 420,
+    ease: 'Back.easeOut',
+    onComplete: () =>
+      scene.tweens.add({
+        targets: c,
+        y: -80,
+        alpha: 0,
+        delay: holdMs,
+        duration: 380,
+        ease: 'Quad.easeIn',
+        onComplete: () => c.destroy(),
+      }),
+  });
+}

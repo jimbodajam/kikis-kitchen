@@ -11,6 +11,8 @@ export interface InputMapperOptions {
   isBlocked: () => boolean;
   /** Called on every tap, for feedback such as a ripple. */
   onTap?: (x: number, y: number, hit: Hit | null) => void;
+  /** An overlay (such as the How to play card) that swallows the tap when it returns true. */
+  capture?: () => boolean;
 }
 
 /**
@@ -34,6 +36,7 @@ export class InputMapper {
 
   /** Handle a tap at a logical point. Public so dev tools can drive it. */
   tap(x: number, y: number): void {
+    if (this.opts.capture?.()) return;
     const state = this.getState();
     const hit = hitTest(state, x, y);
     if (this.opts.isBlocked() && hit?.kind !== 'button') return;

@@ -140,9 +140,11 @@ export function rectContains(r: Rect, x: number, y: number): boolean {
 }
 
 /** HUD buttons live in logical space too, so the hit-test can see them. */
-export type HudButtonId = 'clearQueue' | 'pause';
+export type HudButtonId = 'clearQueue' | 'pause' | 'help' | 'hints';
 
 export const HUD_BUTTONS: Record<HudButtonId, Rect> = {
   clearQueue: { x: 900, y: 682, w: 200, h: 56 },
   pause: { x: 1230, y: 32, w: 64, h: 52 },
+  help: { x: 1160, y: 32, w: 60, h: 52 },
+  hints: { x: 1046, y: 32, w: 140, h: 52 },
 };

@@ -43,7 +43,7 @@ export function hitTest(state: GameState, x: number, y: number): Hit | null {
 }
 
 /** View-only actions that do not touch the sim. */
-export type UiAction = 'togglePause';
+export type UiAction = 'togglePause' | 'openHelp' | 'toggleHints';
 
 export interface TapResult {
   commands: Command[];
@@ -85,7 +85,12 @@ export function mapTap(state: GameState, selection: PartyId | null, hit: Hit | n
 
   if (hit?.kind === 'button') {
     if (hit.id === 'clearQueue') return { commands: [{ type: 'clearQueue' }], selection, ui: [] };
-    return { commands: [], selection, ui: ['togglePause'] };
+    const ui: Record<Exclude<HudButtonId, 'clearQueue'>, UiAction> = {
+      pause: 'togglePause',
+      help: 'openHelp',
+      hints: 'toggleHints',
+    };
+    return { commands: [], selection, ui: [ui[hit.id]] };
   }
 
   if (hit?.kind === 'party') {

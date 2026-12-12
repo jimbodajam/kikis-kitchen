@@ -2,6 +2,7 @@ import Phaser from 'phaser';
 import { GAME_HEIGHT, GAME_WIDTH } from '../../config';
 import { parseLaunchOptions, randomSeed } from '../launchOptions';
 import { C, S, textStyle } from '../palette';
+import { Prefs } from '../prefs';
 import type { ShiftData } from './Shift';
 import type { SummaryData } from './Summary';
 
@@ -50,7 +51,11 @@ export class BootScene extends Phaser.Scene {
     this.tweens.add({ targets: hint, alpha: 0.35, duration: 900, yoyo: true, repeat: -1 });
 
     this.input.once('pointerdown', () => {
-      this.scene.start('Shift', { seed: opts.seed ?? randomSeed() } satisfies ShiftData);
+      // The How to play card greets a first-time player before the clock starts.
+      this.scene.start('Shift', {
+        seed: opts.seed ?? randomSeed(),
+        intro: new Prefs().firstShift,
+      } satisfies ShiftData);
     });
   }
 }

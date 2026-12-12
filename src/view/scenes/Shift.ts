@@ -1,7 +1,7 @@
 import Phaser from 'phaser';
 import { installDebugHook, type DebugHookHandle } from '../../debug';
 import { InputMapper } from '../../input/InputMapper';
-import { canSeat } from '../../input/hitTest';
+import { canSeat, type UiAction } from '../../input/hitTest';
 import {
   TICK_MS,
   applyCommand,
@@ -13,10 +13,14 @@ import {
   type PartyId,
   type Target,
 } from '../../sim';
+import { actionableTargets, nextHint, shouldShowHint, type Actionable } from '../coach';
 import { buildFixture } from '../fixture';
-import { bounce, flash, floatText, popup, puff, shake, tapRipple } from '../fx';
-import { COUNTER_SIZE, TUB_SIZE, partyHomePos, tableSize, targetPos } from '../geometry';
+import { banner, bounce, flash, floatText, popup, puff, shake, tapRipple } from '../fx';
+import { COUNTER_SIZE, TUB_SIZE, partyHomePos, tableSize, targetKey, targetPos } from '../geometry';
+import { HintBar } from '../HintBar';
 import { Hud } from '../Hud';
+import { IntroCard } from '../IntroCard';
+import { Prefs } from '../prefs';
 import { C, S, textStyle } from '../palette';
 import type { EntityView } from '../sprites/EntityView';
 import { KitchenView } from '../sprites/KitchenView';
@@ -32,6 +36,8 @@ export interface ShiftData {
   fixture?: number;
   /** Dev-only: loop sample effects over the fixture. */
   demoFx?: boolean;
+  /** Show the How to play card before the clock starts (first shift from the title). */
+  intro?: boolean;
 }
 
 /** Longest frame we simulate in one go (avoids a burst of ticks after a tab switch). */
@@ -69,7 +75,15 @@ export class ShiftScene extends Phaser.Scene {
 
   private mapper!: InputMapper;
   private hud!: Hud;
-  private seatHint!: Phaser.GameObjects.Text;
+  private hintBar!: HintBar;
+  private intro!: IntroCard;
+  private readonly prefs = new Prefs();
+  /** Hints follow the player for the whole first shift; later only when they look stuck. */
+  private firstShift = true;
+  private hintsOn = true;
+  /** How long something has been worth tapping without a successful command. */
+  private idleMs = 0;
+  private actionable: Actionable[] = [];
   private server!: ServerView;
   private kitchen!: KitchenView;
   private tub!: TubView;
@@ -92,6 +106,9 @@ export class ShiftScene extends Phaser.Scene {
     this.accMs = 0;
     this.viewMs = 0;
     this.timeScale = 1;
+    this.idleMs = 0;
+    this.firstShift = this.prefs.firstShift;
+    this.hintsOn = this.prefs.hintsOn;
     this.tables = new Map();
     this.parties = new Map();
     if (DEV)
@@ -112,11 +129,8 @@ export class ShiftScene extends Phaser.Scene {
     // Parties already present at start (fixtures) appear in place; later ones walk in.
     for (const p of s.parties) this.parties.set(p.id, new PartyView(this, partyHomePos(s, p)));
     this.hud = new Hud(this);
-    this.seatHint = this.add
-      .text(480, 684, 'Tap a glowing table to seat them', textStyle(20, '#3f8f68'))
-      .setOrigin(0.5)
-      .setDepth(85)
-      .setVisible(false);
+    this.hintBar = new HintBar(this);
+    this.intro = new IntroCard(this);
 
     this.mapper = new InputMapper(this, () => this.state, {
       // Keep issue() outside the optional call: `debug?.record(issue(cmd))` would skip
@@ -125,8 +139,12 @@ export class ShiftScene extends Phaser.Scene {
         const events = this.issue(cmd);
         this.debug?.recordEvents(events);
       },
-      onUi: (a) => {
-        if (a === 'togglePause' && !this.ending) this.paused = !this.paused;
+      onUi: (a) => this.onUi(a),
+      // While the How to play card is open, any tap just closes it.
+      capture: () => {
+        if (!this.intro.isOpen) return false;
+        this.intro.hide();
+        return true;
       },
       isBlocked: () => this.paused || this.ending || this.state.phase === 'ended',
       onTap: (x, y, hit) => tapRipple(this, x, y, hit ? C.marker : C.inkSoft),
@@ -158,6 +176,11 @@ export class ShiftScene extends Phaser.Scene {
     }
 
     this.sync(0);
+    if (data.intro) this.intro.show(true);
+    if (this.frozen && s.phase === 'closing') {
+      // Fixture 3: replay the soft-close moment so its banner can be checked.
+      this.handleEvents([{ type: 'doorClosed', partiesSentHome: 2 }]);
+    }
     if (this.frozen && data.demoFx) {
       // Fire every sample effect at once, in slow motion, so a screenshot can catch them.
       this.tweens.timeScale = 0.06;
@@ -168,7 +191,8 @@ export class ShiftScene extends Phaser.Scene {
   update(_time: number, delta: number): void {
     const dt = Math.min(delta, MAX_FRAME_MS);
     this.viewMs += dt;
-    if (!this.frozen && !this.paused && this.running()) {
+    const live = !this.frozen && !this.paused && !this.intro.isOpen && this.running();
+    if (live) {
       this.accMs += dt * this.timeScale;
       const events: GameEvent[] = [];
       while (this.accMs >= TICK_MS && this.running()) {
@@ -178,6 +202,8 @@ export class ShiftScene extends Phaser.Scene {
       this.debug?.recordEvents(events);
       this.handleEvents(events);
     }
+    this.actionable = actionableTargets(this.state);
+    if (live) this.idleMs = this.actionable.length > 0 ? this.idleMs + dt : 0;
     this.sync(dt);
   }
 
@@ -185,8 +211,27 @@ export class ShiftScene extends Phaser.Scene {
   private issue(cmd: Command): GameEvent[] {
     const events = applyCommand(this.state, cmd);
     if (DEV) console.info('[kiki] command', JSON.stringify(cmd), '->', JSON.stringify(events));
+    if (!events.some((e) => e.type === 'commandRejected')) this.idleMs = 0;
     this.handleEvents(events);
     return events;
+  }
+
+  private onUi(action: UiAction): void {
+    if (this.ending) return;
+    switch (action) {
+      case 'togglePause':
+        this.paused = !this.paused;
+        break;
+      case 'openHelp':
+        this.intro.show(false);
+        break;
+      case 'toggleHints':
+        this.hintsOn = !this.hintsOn;
+        this.prefs.hintsOn = this.hintsOn;
+        // Turning hints on is a request for help: show one right away.
+        if (this.hintsOn) this.idleMs = Number.POSITIVE_INFINITY;
+        break;
+    }
   }
 
   /** True until the shift has fully ended (playing or closing). A method, so TS does not
@@ -256,11 +301,21 @@ export class ShiftScene extends Phaser.Scene {
     const t = this.viewMs;
     this.mapper.validate(s);
     const selected = s.parties.find((p) => p.id === this.mapper.selection) ?? null;
-    this.seatHint.setVisible(!!selected);
+    const glow = (t: Target) => this.actionable.find((a) => targetKey(a.target) === targetKey(t));
+    const freeHand = s.server.hands.length < s.balance.handsCapacity;
 
     for (const table of s.tables) {
       const seatable = !!selected && canSeat(s, selected.id, table.id);
-      this.tables.get(table.id)?.update({ table, seatable, dimmed: !!selected && !seatable }, t);
+      this.tables.get(table.id)?.update(
+        {
+          table,
+          seatable,
+          dimmed: !!selected && !seatable,
+          actionable: !!glow({ kind: 'table', tableId: table.id }),
+          canClear: table.status === 'dirty' && freeHand,
+        },
+        t,
+      );
     }
 
     const alive = new Set<PartyId>();
@@ -279,6 +334,9 @@ export class ShiftScene extends Phaser.Scene {
           tableCapacity: table?.capacity ?? null,
           maxHearts: s.balance.maxHearts,
           selected: party.id === this.mapper.selection,
+          canServe:
+            party.status === 'waitingForFood' &&
+            s.server.hands.some((h) => h.kind === 'dish' && h.orderId === party.orderId),
         },
         dtMs,
         t,
@@ -297,10 +355,34 @@ export class ShiftScene extends Phaser.Scene {
       });
     }
 
-    this.kitchen.update(s.kitchen, s.balance.cookMs, t);
+    const counter = glow({ kind: 'counter' });
+    this.kitchen.update(
+      {
+        kitchen: s.kitchen,
+        cookMs: s.balance.cookMs,
+        actionable: !!counter,
+        tickets: s.server.tickets.length,
+        canPickUp: !!counter?.reasons.includes('pickup'),
+      },
+      t,
+    );
+    this.tub.update(!!glow({ kind: 'tub' }), t);
     this.server.update(s.server, s.balance.handsCapacity, dtMs, t);
     this.queue.update(s, { x: this.server.x, y: this.server.y }, t);
-    this.hud.update(s, this.paused);
+    this.hud.update(s, this.paused && !this.intro.isOpen, this.hintsOn);
+    this.intro.update(t);
+    const hint = nextHint(s, this.mapper.selection);
+    const show =
+      !this.ending &&
+      !this.intro.isOpen &&
+      shouldShowHint({
+        hint,
+        hintsOn: this.hintsOn,
+        // A frozen fixture always shows its hint, for screenshots.
+        firstShift: this.firstShift || this.frozen,
+        idleMs: this.idleMs,
+      });
+    this.hintBar.update(show ? hint : null, dtMs);
   }
 
   // ---------------------------------------------------------------- events
@@ -380,7 +462,11 @@ export class ShiftScene extends Phaser.Scene {
         case 'dishesDropped':
           bounce(this, this.tub.fx);
           break;
+        case 'doorClosed':
+          banner(this, 'Last orders!', 'The door is closed. Finish your tables');
+          break;
         case 'shiftEnded':
+          if (!this.frozen) this.prefs.markFirstShiftDone();
           this.ending = true;
           this.time.delayedCall(1200, () =>
             this.scene.start('Summary', {

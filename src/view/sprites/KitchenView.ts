@@ -3,31 +3,47 @@ import type { Kitchen } from '../../sim';
 import { COUNTER_SIZE } from '../geometry';
 import { C, S, drawPlate, textStyle } from '../palette';
 import { EntityView } from './EntityView';
+import { drawGlow } from './glow';
+
+export interface KitchenViewInput {
+  kitchen: Kitchen;
+  cookMs: number;
+  /** Tapping the kitchen now would drop tickets or pick up food. */
+  actionable: boolean;
+  /** Order tickets in the server's pocket. */
+  tickets: number;
+  /** Food is ready and the server has a free hand (and is not already heading here). */
+  canPickUp: boolean;
+}
+
+type Chip = { text: string; tone: 'soft' | 'tap' };
 
 const SLOTS = 4;
 const SLOT_GAP = 44;
 
 /** Kitchen counter: pots on the stove for cooking orders, plates on the pass when ready. */
 export class KitchenView extends EntityView {
-  private readonly counts: Phaser.GameObjects.Text;
+  private readonly chips: Phaser.GameObjects.Text[] = [];
   private readonly plateLabels: Phaser.GameObjects.Text[] = [];
   private readonly more: Phaser.GameObjects.Text;
 
   constructor(scene: Phaser.Scene, pos: { x: number; y: number }) {
     super(scene, pos.x, pos.y, 10);
     const { w, h } = COUNTER_SIZE;
-    const title = this.addText(-w / 2, -h / 2 - 16, textStyle(17, S.ink));
+    const title = this.addText(-w / 2, -h / 2 - 24, textStyle(20, S.ink));
     title.setText('Kitchen').setOrigin(0, 0.5);
-    this.counts = this.addText(w / 2, -h / 2 - 15, textStyle(14, S.inkSoft));
-    this.counts.setOrigin(1, 0.5);
+    for (let i = 0; i < 3; i++)
+      this.chips.push(this.addText(0, 0, textStyle(18, S.ink)).setOrigin(1, 0.5));
     for (let i = 0; i < SLOTS; i++) this.plateLabels.push(this.addText(0, 0, textStyle(11, S.ink)));
     this.more = this.addText(w / 2 - 6, 0, textStyle(13, S.ink));
   }
 
-  update(kitchen: Kitchen, cookMs: number, timeMs: number): void {
+  update(input: KitchenViewInput, timeMs: number): void {
+    const { kitchen, cookMs } = input;
     const { w, h } = COUNTER_SIZE;
     const g = this.g;
     g.clear();
+    if (input.actionable) drawGlow(g, w + 24, h + 16, timeMs, 20);
 
     g.fillStyle(C.wallDark, 1);
     g.fillRoundedRect(-w / 2, -h / 2 + 6, w, h, 14);
@@ -73,9 +89,44 @@ export class KitchenView extends EntityView {
     const extra = Math.max(0, kitchen.ready.length - SLOTS);
     this.more.setText(extra ? `+${extra}` : '').setPosition(w / 2 - 14, passY);
 
-    const parts: string[] = [];
-    if (kitchen.cooking.length) parts.push(`${kitchen.cooking.length} cooking`);
-    if (kitchen.ready.length) parts.push(`${kitchen.ready.length} ready`);
-    this.counts.setText(parts.join(' · '));
+    this.drawChips(input, timeMs);
+  }
+
+  /** Plain-words status under the counter: "Cooking 2", "Ready 1 → tap!". */
+  private drawChips(input: KitchenViewInput, timeMs: number): void {
+    const { kitchen } = input;
+    const chips: Chip[] = [];
+    if (input.tickets > 0 && input.actionable)
+      chips.push({ text: 'Drop orders → tap!', tone: 'tap' });
+    if (kitchen.ready.length > 0) {
+      chips.push(
+        input.canPickUp
+          ? { text: `Ready ${kitchen.ready.length} → tap!`, tone: 'tap' }
+          : { text: `Ready ${kitchen.ready.length}`, tone: 'soft' },
+      );
+    }
+    if (kitchen.cooking.length > 0)
+      chips.push({ text: `Cooking ${kitchen.cooking.length}`, tone: 'soft' });
+
+    const g = this.g;
+    const right = COUNTER_SIZE.w / 2;
+    const y0 = COUNTER_SIZE.h / 2 + 26;
+    const breathe = 0.5 + 0.5 * Math.sin(timeMs / 450);
+    this.chips.forEach((label, i) => {
+      const chip = chips[i];
+      label.setVisible(!!chip);
+      if (!chip) return;
+      const y = y0 + i * 30;
+      label
+        .setText(chip.text)
+        .setColor(chip.tone === 'tap' ? S.white : S.ink)
+        .setPosition(right - 10, y);
+      const cw = label.width + 20;
+      g.fillStyle(
+        chip.tone === 'tap' ? C.select : C.white,
+        chip.tone === 'tap' ? 0.85 + 0.15 * breathe : 0.9,
+      );
+      g.fillRoundedRect(right - cw, y - 13, cw, 26, 13);
+    });
   }
 }

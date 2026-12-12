@@ -1,5 +1,7 @@
 import type Phaser from 'phaser';
 import type { HandItem, Server } from '../../sim';
+import { tableNumber } from '../coach';
+import { drawIcon } from '../icons';
 import { C, S, drawDishStack, drawPlate, textStyle } from '../palette';
 import { EntityView } from './EntityView';
 
@@ -12,10 +14,10 @@ export class ServerView extends EntityView {
 
   constructor(scene: Phaser.Scene, start: { x: number; y: number }) {
     super(scene, start.x, start.y, 40);
-    this.ticketText = this.addText(30, -34, textStyle(15, S.ink));
+    this.ticketText = this.addText(30, -34, textStyle(16, S.ink));
     this.handLabels = [
-      this.addText(-HAND_X, 24, textStyle(12, S.ink)),
-      this.addText(HAND_X, 24, textStyle(12, S.ink)),
+      this.addText(-HAND_X, 24, textStyle(15, S.white)),
+      this.addText(HAND_X, 24, textStyle(15, S.white)),
     ];
   }
 
@@ -46,11 +48,17 @@ export class ServerView extends EntityView {
       if (item?.kind === 'dish') drawPlate(g, hx, 6 + bob, 14, true);
       else if (item?.kind === 'dirty') drawDishStack(g, hx, 10 + bob, 12);
       if (label) {
-        const t = item?.kind === 'dish' ? item.tableId : '';
+        // A tag under each carried item says where it goes: the table number, or the tub.
+        const t = item?.kind === 'dish' ? `T${tableNumber(item.tableId)}` : item ? 'Tub' : '';
         label
-          .setText(t.replace(/^t/, 'T'))
-          .setPosition(hx, 31 + bob)
+          .setText(t)
+          .setPosition(hx, 34 + bob)
           .setVisible(t !== '');
+        if (t) {
+          const tw = label.width + 12;
+          g.fillStyle(item?.kind === 'dish' ? C.marker : C.tubDark, 1);
+          g.fillRoundedRect(hx - tw / 2, 34 + bob - 11, tw, 22, 11);
+        }
       }
     }
 
@@ -73,12 +81,13 @@ export class ServerView extends EntityView {
     const n = server.tickets.length;
     this.ticketText.setVisible(n > 0);
     if (n > 0) {
-      g.fillStyle(C.ticket, 1);
-      g.fillRoundedRect(18, -46 + bob, 26, 24, 4);
+      // Order tickets in the apron pocket: the same yellow ticket as the "Order!" bubble.
+      g.fillStyle(C.white, 0.95);
+      g.fillRoundedRect(14, -52 + bob, 52, 30, 12);
       g.lineStyle(2, C.gold, 1);
-      g.strokeRoundedRect(18, -46 + bob, 26, 24, 4);
-      g.lineStyle(1, C.inkSoft, 0.5);
-      this.ticketText.setText(String(n)).setPosition(31, -34 + bob);
+      g.strokeRoundedRect(14, -52 + bob, 52, 30, 12);
+      drawIcon(g, 'order', 28, -37 + bob, 10);
+      this.ticketText.setText(`×${n}`).setPosition(52, -37 + bob);
     }
   }
 }
