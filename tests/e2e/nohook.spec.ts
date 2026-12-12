@@ -20,7 +20,7 @@ async function waitForChange(page: Page, region: Region, baseline: Png, message:
 }
 
 test('without the debug hook, tapping a party then a table seats them', async ({ page }) => {
-  test.setTimeout(120_000);
+  test.slow(); // 3x the configured timeout
   await page.setViewportSize({ width: 1280, height: 720 });
   await page.goto('/?seed=7&scene=shift&debug=0');
   const canvas = page.locator('#game canvas');

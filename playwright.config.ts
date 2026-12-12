@@ -7,10 +7,12 @@ export default defineConfig({
   testDir: 'tests/e2e',
   outputDir: 'test-results',
   fullyParallel: true,
+  // CI runners are small and render WebGL in software: run tests one at a time there.
+  workers: isCI ? 1 : undefined,
   forbidOnly: isCI,
   retries: isCI ? 1 : 0,
   reporter: isCI ? [['list'], ['html', { open: 'never' }]] : [['list']],
-  timeout: 60_000,
+  timeout: isCI ? 180_000 : 60_000,
   use: {
     baseURL: `http://localhost:${PORT}`,
     viewport: { width: 1280, height: 720 },

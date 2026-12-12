@@ -5,7 +5,7 @@ import { expect, test } from '@playwright/test';
  * serve, collect, clear. Saves screenshots at each stage, then fast-forwards to the summary.
  */
 test('real-click playthrough reaches the summary screen', async ({ page }, testInfo) => {
-  test.setTimeout(90_000);
+  test.slow(); // 3x the configured timeout
   const errors: string[] = [];
   page.on('pageerror', (e) => errors.push(String(e)));
   page.on('console', (m) => m.type() === 'error' && errors.push(m.text()));
